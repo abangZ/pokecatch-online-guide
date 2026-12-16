@@ -4,6 +4,8 @@ import { withBase } from 'vitepress';
 import growthRouteData from '../../data/growth-route.json';
 import metaData from '../../data/meta.json';
 import pokemonIndex from '../../data/pokemon-index.json';
+import pokedexFull from '../../data/pokedex-full.json';
+import { RARITY_ORDER, rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { useLocale } from '../utils/i18n';
 import { getTypeTextColor } from '../utils/typeColor';
@@ -601,6 +603,8 @@ const chapterSnapMode = ref<'after' | 'before'>('after');
 const expandedStepKeys = ref<Set<string>>(new Set());
 const stepWaveFilters = ref<Record<string, { mode: 'all' | 'zone' | 'league'; odds: 'all' | 'high' | 'mid' | 'low' }>>({});
 const fullTrackOverviewOpen = ref(false);
+const finalRosterOpen = ref(false);
+const rosterGrouping = ref<'rarity' | 'rank'>('rarity');
 const selectedStep = ref<TrackNode | null>(null);
 const hoveredMonId = ref<number | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
@@ -724,6 +728,41 @@ const allTrackNodes: TrackNode[] = [
   ...data.grid.tracks.dry,
   ...expNodes
 ].sort((a: TrackNode, b: TrackNode) => a.col - b.col);
+
+function trainingByMon(nodes: TrackNode[]) {
+  const trained = new Map<number, { id: number; rank: number; taste: string; pair: string[] }>();
+  for (const node of nodes) {
+    if (node.track === 'exp') continue;
+    const id = simulation?.megaBases?.[node.id] ?? node.id;
+    const cur = trained.get(id) ?? { id, rank: 0, taste: '', pair: node.pair };
+    if (node.track === 'gem') {
+      const rank = Number(node.toLabel.replace(/^R/i, ''));
+      if (Number.isFinite(rank)) cur.rank = Math.max(cur.rank, rank);
+    } else {
+      cur.taste = node.toLabel;
+      cur.pair = node.pair;
+    }
+    trained.set(id, cur);
+  }
+  return trained;
+}
+
+const rarityById = new Map(pokedexFull.list.map(mon => [mon.id, RARITY_ORDER.find(key => key === mon.rarity)]));
+const finalRoster = [...trainingByMon(allTrackNodes).values()]
+  .sort((a, b) => b.rank - a.rank);
+const finalTasteCount = finalRoster.filter(mon => mon.taste).length;
+const finalRosterGroups = computed(() => {
+  if (rosterGrouping.value === 'rank') {
+    return [...new Set(finalRoster.map(mon => mon.rank))].map(rank => ({
+      key: `R${rank}`, members: finalRoster.filter(mon => mon.rank === rank)
+    }));
+  }
+  return [...RARITY_ORDER, 'unknown']
+    .map(key => ({
+      key, members: finalRoster.filter(mon => (rarityById.get(mon.id) ?? 'unknown') === key)
+    }))
+    .filter(group => group.members.length);
+});
 
 const nodesByUid = new Map<string, TrackNode>(allTrackNodes.map(node => [node.uid, node]));
 const maxCol = allTrackNodes.reduce((m, n) => Math.max(m, n.col), 1);
@@ -1186,21 +1225,7 @@ const progressSnapshot = computed(() => {
     : undefined);
 
   // 2. Per-Pokémon cumulative Rank & Taste state up to activeCol
-  const trained = new Map<number, { rank: number; taste: string }>();
-  if (!isInitial) {
-    for (const node of allTrackNodes) {
-      if (node.col > activeCol) break;
-      if (!includesNode(node) || node.track === 'exp') continue;
-      const cur = trained.get(node.id) ?? { rank: 0, taste: '' };
-      if (node.track === 'gem') {
-        const parsed = Number(node.toLabel.replace(/^R/i, ''));
-        if (Number.isFinite(parsed)) cur.rank = Math.max(cur.rank, parsed);
-      } else {
-        cur.taste = node.toLabel;
-      }
-      trained.set(node.id, cur);
-    }
-  }
+  const trained = trainingByMon(isInitial ? [] : allTrackNodes.filter(includesNode));
 
   // 3. Drive live yields/floors/lineups directly from stageSnapshots (Before vs After in v7!)
   const stageSnapshots: any[] = data.stageSnapshots ?? [];
@@ -3448,6 +3473,73 @@ onUnmounted(() => {
           {{ isEn ? `Ch ${nextV7Stage.number}: ${nextV7Stage.titleEn}` : `下一章（章节 ${nextV7Stage.number}）：${nextV7Stage.titleZh}` }} →
         </button>
       </nav>
+    </section>
+
+    <section v-if="useChapterFlow && finalRoster.length" id="growth-final-roster" class="gr-card gr-collapsible-card">
+      <div class="gr-section-head">
+        <h2 class="gr-title">
+          {{ isEn ? 'Final Training Results' : '全路线养成结果' }}
+          <span class="gr-title-context">
+            · {{ isEn
+              ? `${finalRoster.length} Pokémon at Lv. 100 · ${finalTasteCount} with Taste`
+              : `${finalRoster.length} 只满级 · ${finalTasteCount} 只已开口味` }}
+          </span>
+        </h2>
+        <button
+          type="button"
+          class="gr-preview-toggle"
+          aria-controls="growth-final-members"
+          :aria-expanded="finalRosterOpen"
+          @click="finalRosterOpen = !finalRosterOpen"
+        >
+          {{ finalRosterOpen ? (isEn ? 'Collapse ▴' : '收起 ▴') : (isEn ? 'Expand ▾' : '展开 ▾') }}
+        </button>
+      </div>
+      <div id="growth-final-members" v-show="finalRosterOpen">
+        <div class="gr-prereq-toolbar">
+          <div class="gr-prereq-actions" role="group" :aria-label="isEn ? 'Group Pokémon by' : '宝可梦分组方式'">
+            <button
+              v-for="mode in (['rarity', 'rank'] as const)"
+              :key="mode"
+              type="button"
+              class="gr-prereq-action"
+              :class="{ 'is-active': rosterGrouping === mode }"
+              :aria-pressed="rosterGrouping === mode"
+              @click="rosterGrouping = mode"
+            >
+              {{ mode === 'rarity' ? (isEn ? 'By rarity' : '按稀有度') : (isEn ? 'By rank' : '按进阶') }}
+            </button>
+          </div>
+        </div>
+        <section v-for="group in finalRosterGroups" :key="group.key">
+          <div class="gr-prereq-group-head">
+            <h3>
+              <span v-if="rosterGrouping === 'rarity'" class="pc-rarity-pill" :class="`is-${group.key}`">
+                {{ group.key === 'unknown' ? (isEn ? 'Unclassified' : '未分类') : rarityLabel(group.key, isEn) }}
+              </span>
+              <template v-else>{{ group.key }}</template>
+              · {{ group.members.length }} {{ isEn ? 'Pokémon' : '只' }}
+            </h3>
+          </div>
+          <div class="gr-team-grid gr-team-grid-six">
+            <button
+              v-for="member in group.members"
+              :key="member.id"
+              type="button"
+              class="gr-mon-card"
+              @click="openQuickDex(member.id)"
+            >
+              <span class="gr-mon-sprite"><img :src="spriteUrl(member.id)" alt="" loading="lazy" /></span>
+              <strong class="gr-mon-name">{{ monDisplayName(member.id) }}</strong>
+              <span class="gr-mon-tags">
+                <span class="gr-mon-tag">R{{ member.rank }}</span>
+                <span class="gr-mon-tag">{{ member.taste || tasteLabel('无口味') }}</span>
+                <span v-if="member.taste" class="gr-mon-tag">{{ pairLabel(member.pair) }}</span>
+              </span>
+            </button>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section class="gr-card" :class="{ 'gr-collapsible-card': useChapterFlow }">
