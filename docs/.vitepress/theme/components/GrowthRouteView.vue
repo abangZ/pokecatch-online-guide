@@ -16,12 +16,14 @@ const LEADER_EN: Record<string, string> = {
   一树: 'Will', 阿桔: 'Koga', 梨花: 'Karen',
   花月: 'Sidney', 芙蓉: 'Phoebe', 波妮: 'Glacia', 源治: 'Drake', 大吾: 'Steven',
   阿柳: 'Aaron', 菊野: 'Bertha', 大叶: 'Flint', 悟松: 'Lucian', 竹兰: 'Cynthia',
-  婉龙: 'Shauntal', 越橘: 'Grimsley', 嘉德丽雅: 'Caitlin', 连武: 'Marshal', N: 'N', 魁奇思: 'Ghetsis'
+  婉龙: 'Shauntal', 越橘: 'Grimsley', 嘉德丽雅: 'Caitlin', 连武: 'Marshal', N: 'N', 魁奇思: 'Ghetsis',
+  帕琦拉: 'Malva', 志米: 'Siebold', 雁铠: 'Wikstrom', 朵拉塞娜: 'Drasna', 卡露妮: 'Diantha'
 };
 const leaderName = (zh: string) => (isEn.value ? (LEADER_EN[zh] || zh) : zh);
 
 const ITEM_LABELS: Record<string, [string, string]> = {
   'dna-splicers': ['基因之楔', 'DNA Splicers'],
+  'prison-bottle': ['惩戒之壶', 'Prison Bottle'],
   'griseous-orb': ['白金宝珠', 'Griseous Orb'],
   'burn-drive': ['火焰卡带', 'Burn Drive'],
   'douse-drive': ['水流卡带', 'Douse Drive'],
@@ -240,6 +242,7 @@ interface EliteClearEntry extends BattleResult {
   window: { when: string | null; moon: string | null };
   builds: ClearBuild[];
   unlockFormId: number | null;
+  capture?: { required: boolean; catchRatePerWin: number };
 }
 
 interface LeagueMetaEntry {
@@ -352,7 +355,7 @@ interface TrackNode {
   rankLabel?: string;
   expCostM?: number | null;
   rareCandies?: number | null;
-  relevelCost?: { expM: number; rareCandies: number };
+  relevelCost?: { expM: number; rareCandies: number; gems?: Record<string, number> };
 }
 
 interface BattleResult {
@@ -418,6 +421,8 @@ interface RouteStage {
 }
 
 const data = growthRouteData as any;
+const simulation = data.v7Meta?.simulation;
+const leagueTotal = data.baseline.eliteLeagueTotal;
 const isV5 = data.schemaVersion >= 5;
 const isV6 = data.schemaVersion >= 6;
 const isV7 = data.schemaVersion >= 7;
@@ -464,6 +469,7 @@ function prereqModeLabel(mode: string): string {
     candy: ['糖果工厂', 'Candy Factory'],
     bloc: ['方块首领', 'Block Boss'],
     open: ['开局过关', 'Opening Clear'],
+    elite: ['精英挑战', 'Elite Challenge'],
     tower: ['对战塔', 'Battle Tower']
   };
   const pair = names[mode];
@@ -547,7 +553,7 @@ const cavernTypes: Record<string, string[]> = {
 };
 
 const resourceTabs = [
-  { key: 'ug', zh: '地下通道', en: 'Underground', countZh: '6 窟 12 队', countEn: '6 caverns, 12 teams' },
+  { key: 'ug', zh: '地下通道', en: 'Underground', countZh: `6 窟 ${data.baseline.ugDetails.length} 队`, countEn: `6 caverns, ${data.baseline.ugDetails.length} teams` },
   { key: 'candy', zh: '糖果工厂', en: 'Candy Factory', countZh: '18 关', countEn: '18' },
   { key: 'bloc', zh: '方块首领', en: 'Block Bosses', countZh: '16 只', countEn: '16' }
 ] as const;
@@ -606,9 +612,7 @@ const monDisplayName = (id: number, fallbackZh = '') =>
 const tasteLabel = (value: string) => (isEn.value && value === '无口味' ? 'No Taste' : value);
 
 function spriteUrl(id: number) {
-  const num = pIndex[String(id)]?.num ?? id;
-  const target = FORM_SPRITE_ID[id] ?? num;
-  return `${import.meta.env.BASE_URL}sprites/pokemon/${target}.png`;
+  return pokemonSpriteUrl(id, FORM_SPRITE_ID[id] ?? pIndex[String(id)]?.num);
 }
 
 function pairLabel(pair: string[]) {
@@ -1355,7 +1359,7 @@ const progressSnapshot = computed(() => {
     const openSet = new Set(openingIds);
     const curSet = new Set(currentIds);
     const team = currentIds.map((id): PreviewMember => {
-      const st = trained.get(id);
+      const st = trained.get(simulation?.megaBases[id] ?? id);
       const training = [`R${st?.rank ?? 0}`];
       if (st?.taste) training.push(tasteLabel(st.taste));
       return {
@@ -1373,7 +1377,7 @@ const progressSnapshot = computed(() => {
   const candyView = candy.map((c: any) => ({ ...c, ...decorateTeam(c.openingIds, c.currentIds) }));
   const blocView = bloc.map((b: any) => ({ ...b, ...decorateTeam(b.openingIds, b.currentIds) }));
 
-  // 4. Pair the 2 Underground teams of each cavern into 6 grouped cavern cards
+  // 4. Group the available trips by cavern.
   const ugByTheme = new Map<string, any>();
   for (const u of ugView) {
     if (!ugByTheme.has(u.theme)) {
@@ -1485,6 +1489,12 @@ function shortClearTitle(entry: EliteClearEntry) {
 
 function unlockBattleEntry(step: V7StageStep): EliteClearEntry | null {
   return step.clearKey ? (eliteClearsByKey.get(step.clearKey) ?? null) : null;
+}
+
+function captureLabel(entry: EliteClearEntry) {
+  if (!entry.capture?.required) return '';
+  const rate = (entry.capture.catchRatePerWin * 100).toFixed(2);
+  return isEn.value ? ` (regular zone, ${rate}% catch chance per win)` : `（普通区另捕，胜后捕获率 ${rate}%）`;
 }
 
 function stepTrainingNodes(step: V7StageStep): TrackNode[] {
@@ -1720,7 +1730,7 @@ const groupedZoneClears = computed(() => {
 });
 
 const groupedLeagueClears = computed(() => {
-  const order = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
+  const order = leagueMetaList.map(league => league.region);
   const byRegion = new Map<string, EliteClearEntry[]>();
   for (const entry of eliteVisibleEntries.value) {
     if (entry.mode !== 'league' || !entry.region) continue;
@@ -1850,8 +1860,8 @@ const resourceOptions = computed<ResourceOption[]>(() => {
           label: isEn.value ? cavern.themeEn : cavern.themeZh,
           types: cavernTypes[cavern.theme],
           summary: isEn.value
-            ? `2 teams · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`
-            : `2 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`,
+            ? `${cavern.teams.length} ${cavern.teams.length === 1 ? 'team' : 'teams'} · avg ${avgCavernFloor}F · ${cavern.totalShards.toLocaleString()} eq./d`
+            : `${cavern.teams.length} 队均 ${avgCavernFloor} 层 · ${cavern.totalShards.toLocaleString()} 等效/天`,
           teams: cavern.teams.map((team: any) => ({
             ...team,
             detail: isEn.value
@@ -2061,7 +2071,19 @@ const selectedImpacts = computed<{ key: string; label: string; title?: string; t
   const details = node?.impactDetails;
   if (!details || node?.track === 'exp') return [];
   const english = isEn.value;
+  const gems = node?.relevelCost?.gems;
+  const feed = simulation?.feed;
   return [
+    ...Object.entries(gems ?? {}).map(([key, count]) => ({
+      key: `gem/${key}`,
+      label: `${typeName(key.split(':')[0])}${english ? ' Gem' : '宝石'} ×${count}`
+    })),
+    ...(feed && node?.track === 'rainbow' ? [{
+      key: 'taste',
+      label: english
+        ? `Roll for the disliked stat. Feed ${feed.same} blocks if the liked stat matches, ${feed.other} otherwise.`
+        : `开味只需匹配讨厌项。喜好也匹配时喂 ${feed.same} 颗目标方块，否则喂 ${feed.other} 颗。`
+    }] : []),
     ...details.bloc.map(impact => {
       const name = monDisplayName(impact.bossId, impact.nameZh);
       const rate = `${impact.beforePct.toFixed(1)}%→${impact.afterPct.toFixed(1)}%`;
@@ -2311,7 +2333,12 @@ onUnmounted(() => {
   <div class="gr-wrap">
     <div class="gr-version-note" :class="{ 'is-mismatch': routeVersionMismatch }">
       <strong>{{ isEn ? `Route ${routeVersionLabel}` : `路线 ${routeVersionLabel}` }}</strong>
-      <span v-if="routeVersionMismatch">
+      <span v-if="routeVersionMismatch && simulation">
+        {{ isEn
+          ? `Recalculated for ${routeGameVersion} with Mega Evolution. Other guides cover ${siteGameVersion}.`
+          : `按游戏 ${routeGameVersion} 重算，已计入超级进化。本站其他资料版本为 ${siteGameVersion}。` }}
+      </span>
+      <span v-else-if="routeVersionMismatch">
         {{ isEn
           ? `For game ${routeGameVersion} only. The site covers ${siteGameVersion}. Changes since v0.6.0, including Mega Evolution, are not included.`
           : `仅适用于游戏 ${routeGameVersion}。本站版本为 ${siteGameVersion}，路线尚未适配 v0.6.0 起的超级进化等改动，仅供参考。` }}
@@ -2328,6 +2355,7 @@ onUnmounted(() => {
         {{ isEn
           ? `Lv. 100 · Bare R0 · Non-Shiny · No Taste · ${opening.boxCount} Pokémon (${opening.regularCount} regular + ${opening.legendCount} legendary/mythical, 0 locked forms) · ${opening.ugSlots} UG slots (${opening.dailyTripCap} trips/day) · 0 Real Shards`
           : `Lv.100 · 全 R0 · 非异色 · 无口味 · ${opening.boxCount} 宠（${opening.regularCount} 常规 + ${opening.legendCount} 传说/幻兽，0 锁定形态） · ${opening.ugSlots} 地下槽（每日 ${opening.dailyTripCap} 趟） · 真碎片 0` }}
+        {{ simulation ? (isEn ? ' · Kalos League cleared, Tyranitarite and Lucarionite obtained' : ' · 已通关卡洛斯联盟，持有班基拉斯和路卡利欧的超级石') : '' }}
         <button
           type="button"
           class="gr-opening-toggle"
@@ -2378,7 +2406,7 @@ onUnmounted(() => {
         aria-labelledby="growth-carryover-title"
       >
         <h3 id="growth-carryover-title" class="gr-carryover-title">
-          {{ isEn ? 'Opening Carryover Inventory (from Zero-to-All Legendaries)' : '开局结余库存（承接自“从零神兽”）' }}
+          {{ simulation ? (isEn ? 'Starting inventory' : '开局结余库存') : (isEn ? 'Opening Carryover Inventory (from Zero-to-All Legendaries)' : '开局结余库存（承接自“从零神兽”）') }}
         </h3>
         <div class="gr-carryover-pills">
           <span class="gr-trace-chip">{{ isEn ? `Net Bankable XP: ${opening.expBankM}M` : `净可用经验：${opening.expBankM}M` }}</span>
@@ -2386,7 +2414,7 @@ onUnmounted(() => {
           <span class="gr-trace-chip">{{ isEn ? `BP: ${opening.bpBank}` : `对战点：${opening.bpBank} BP` }}</span>
           <span class="gr-trace-chip">{{ isEn ? `Rainbow: ${opening.candyBank}` : `彩虹方块：${opening.candyBank}` }}</span>
           <span class="gr-trace-chip">{{ isEn ? `Spicy / Dry: ${opening.spicyBank} / ${opening.dryBank}` : `辣 / 涩方块：${opening.spicyBank} / ${opening.dryBank}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `Geodes (T1–T4): ${opening.rawGeodes.join(' / ')}` : `待开晶洞（1–4 阶）：${opening.rawGeodes.join(' / ')}` }}</span>
+          <span class="gr-trace-chip">{{ isEn ? `Geodes: ${opening.rawGeodes.join(' / ')}` : `待开晶洞：${opening.rawGeodes.join(' / ')}` }}</span>
           <span class="gr-trace-chip">{{ isEn ? `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards` : `地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片` }}</span>
         </div>
         <div v-if="opening.itemizedExpCandies" class="gr-carryover-audit">
@@ -2964,8 +2992,8 @@ onUnmounted(() => {
       </div>
       <p class="gr-baseline-summary">
         {{ isEn
-          ? 'All 54 starting Pokémon are Lv. 100, Rank 0, Non-Shiny, No Taste, with 3 Underground slots (10 trips/day) and 0 Real Shards. No upgrades or elite clears have been run yet.'
-          : '当前为开局基线：54 只宝可梦全 Lv.100、裸 R0、非异色、无口味，地下通道 3 槽（每日 10 趟）、真碎片 0，尚未执行任何养成或精英首通。' }}
+          ? `All ${opening?.boxCount} starting Pokémon are Lv. 100, Rank 0, Non-Shiny, No Taste, with ${opening?.ugSlots} Underground slots (${opening?.dailyTripCap} trips/day) and 0 Real Shards. No upgrades or elite clears have been run yet.`
+          : `当前为开局基线：${opening?.boxCount} 只宝可梦全 Lv.100、裸 R0、非异色、无口味，地下通道 ${opening?.ugSlots} 槽（每日 ${opening?.dailyTripCap} 趟）、真碎片 0，尚未执行任何养成或精英首通。` }}
       </p>
     </section>
 
@@ -3029,7 +3057,7 @@ onUnmounted(() => {
                 +{{ step.gemsEarned }} {{ isEn ? (step.gemsEarned === 1 ? 'Gem' : 'Gems') : '传说宝石' }}
               </span>
               <span v-if="step.leagueCompleted25" class="gr-step-ms-badge">
-                🏆 {{ isEn ? 'All 25/25 Elite Leagues' : '五大精英联盟 25/25 全通' }}
+                🏆 {{ isEn ? `All ${leagueTotal}/${leagueTotal} Elite Leagues` : `精英联盟 ${leagueTotal}/${leagueTotal} 全通` }}
               </span>
               <button
                 type="button"
@@ -3134,7 +3162,7 @@ onUnmounted(() => {
                     <span v-else-if="entry.frame" class="gr-elite-frame-pill">
                       {{ isEn ? 'Frame · Unlocks Elite IV' : '相框 · 解锁精英 IV' }}
                     </span>
-                    <span v-if="entry.mode === 'league' && (entry.tier === 3 || entry.tier === 5)" class="gr-elite-frame-pill">
+                    <span v-if="entry.mode === 'league' && entry.frame" class="gr-elite-frame-pill">
                       {{ isEn ? '+ Border' : '含边框' }}
                     </span>
                     <span v-if="windowLabel(entry.window)" class="gr-elite-win-pill">{{ windowLabel(entry.window) }}</span>
@@ -3174,7 +3202,7 @@ onUnmounted(() => {
               <div class="gr-step-head">
                 <span class="gr-step-kind is-unlock">★ {{ isEn ? 'Unlock Battle' : '关键解锁战' }}</span>
                 <strong class="gr-step-title">
-                  {{ shortClearTitle(unlockBattleEntry(step)!) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}
+                  {{ shortClearTitle(unlockBattleEntry(step)!) }} {{ windowLabel(unlockBattleEntry(step)!.window) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}{{ captureLabel(unlockBattleEntry(step)!) }}
                 </strong>
                 <span
                   v-if="unlockBattleEntry(step)!.gemType"
@@ -3733,7 +3761,7 @@ onUnmounted(() => {
               :aria-selected="eliteDrawerMode === 'league'"
               @click="eliteDrawerMode = 'league'"
             >
-              {{ isEn ? `Regional Leagues I–V (${eliteStageSummary.leagueCount})` : `五大区域精英联盟 I–V（${eliteStageSummary.leagueCount}）` }}
+              {{ isEn ? `Regional Leagues I–V (${eliteStageSummary.leagueCount})` : `区域精英联盟 I–V（${eliteStageSummary.leagueCount}）` }}
             </button>
           </div>
 
@@ -3892,7 +3920,7 @@ onUnmounted(() => {
                     class="pc-type-pill gr-gem-pill"
                     :style="{ backgroundColor: typeMap[entry.gemType]?.color, color: getTypeTextColor(entry.gemType) }"
                   >{{ isEn ? `Picked +1 ${typeName(entry.gemType)} Gem` : `自选 +1 ${typeName(entry.gemType)}宝石` }}</span>
-                  <span v-if="entry.tier === 3 || entry.tier === 5" class="gr-elite-frame-pill">
+                  <span v-if="entry.frame" class="gr-elite-frame-pill">
                     {{ isEn ? '+ Border' : '含边框' }}
                   </span>
                   <span class="gr-odds-badge" :class="`is-${retryBand(entry.winRate)}`">

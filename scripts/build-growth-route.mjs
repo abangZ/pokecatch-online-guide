@@ -26,7 +26,8 @@ const POKEDEX_PATH = path.join(DATA_DIR, 'pokedex-full.json');
 const GATES_PATH = path.join(DATA_DIR, 'growth-gates.json');
 const LEAGUE_PATH = path.join(DATA_DIR, 'league-challenges.json');
 const SNOWBALL_PATH = path.join(DATA_DIR, 'snowball.json');
-const OUT_PATH = path.join(DATA_DIR, 'growth-route.json');
+const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length);
+const OUT_PATH = output ? path.resolve(ROOT_DIR, output) : path.join(DATA_DIR, 'growth-route.json');
 
 const ugDailyTripCap = (slots) => (slots >= 4 ? 12 : slots === 3 ? 10 : slots === 2 ? 9 : 8);
 
@@ -198,6 +199,8 @@ function optionGapScore(builds, stateMap) {
 
 function main() {
   const timeline = JSON.parse(fs.readFileSync(TIMELINE_PATH, 'utf8'));
+  const simulation = timeline.v7Meta?.simulation;
+  const bodyOf = (id) => simulation?.megaBases?.[id] ?? id;
   const isV7 = Boolean(timeline.v7Meta || timeline.v7Flags);
   const isV6 = Boolean(timeline.v6Meta);
   const baseline = fs.existsSync(BASELINE_PATH) ? JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')) : {};
@@ -470,7 +473,7 @@ function main() {
     }
     if (ev.dw) {
       const prevUgWeekly = cumUgWeekly;
-      const ugScale = isV7 && curUgSlots < 4 ? (ugDailyTripCap(curUgSlots) / 12) : 1;
+      const ugScale = !simulation && isV7 && curUgSlots < 4 ? (ugDailyTripCap(curUgSlots) / 12) : 1;
       cumUgWeekly += (ev.dw.ug || 0) * ugScale;
       if (ev.dw.ug && prevUgWeekly > 0) {
         curUgRealDaily = Math.max(0, curUgRealDaily * (cumUgWeekly / prevUgWeekly));
@@ -1160,6 +1163,7 @@ function main() {
         item: ev.item ?? null,
         frame: Boolean(ev.frame),
         window: ev.window ?? { when: null, moon: null },
+        ...(ev.capture ? { capture: ev.capture } : {}),
         builds: (ev.builds || []).map((b) => ({ id: b.id, r: b.r, t: b.t })),
         wins: ev.wins,
         trials: ev.trials,
@@ -1192,12 +1196,25 @@ function main() {
     }
 
     if (ev.snapshot) {
+      if (simulation) {
+        const s = ev.snapshot;
+        cumCandyWeekly = s.weeklyXp;
+        cumBlocWeekly = s.weeklyCubesTotal;
+        curRainbowDaily = s.dailyRates.candyPerDay;
+        curSteadyR5 = s.r5BossesCount;
+        curTowerAvgFloor = s.towerAvgFloor;
+        curTowerWeeklyBp = s.towerWeeklyBp;
+        curTowerEggs = s.towerEggs;
+        curBpWeeklyCubes = s.bpWeeklyCubes;
+        curBpWeeklyCandy = s.bpWeeklyCandy;
+      }
       if (isV7 && ev.snapshot.ugDetails?.length) {
         const snapRates = computeUgRates(ev.snapshot.ugDetails, ev.snapshot.ugSlots ?? curUgSlots);
         cumUgWeekly = snapRates.shardEquivalentWeekly;
         curUgRealDaily = snapRates.realShardsDaily;
       }
       const formatted = formatStageSnapshot(ev.snapshot, curUgSlots);
+      if (simulation && rawActions.at(-1)?.eventIndex === evIdx) rawActions.at(-1).kpi = currentKpiObj();
       if (formatted) rawSnapshots.push({ afterUid: lastActionRef?.uid ?? null, eventIndex: evIdx, day: ev.day ?? 0, order: eventIndex, snap: formatted });
     }
     const isActionTrack = ev.track === 'gem' || ev.track === 'taste' || ev.track === 'exp';
@@ -1356,7 +1373,7 @@ function main() {
     for (const node of allNodes) {
       if (node.order > clearOrder) continue;
       if (node.track === 'exp') continue;
-      const build = (clear.builds || []).find((m) => m.id === node.id);
+      const build = (clear.builds || []).find((m) => bodyOf(m.id) === node.id);
       if (!build) continue;
       const trained =
         node.track === 'gem'
@@ -1575,7 +1592,7 @@ function main() {
       const formInfo = byId.get(gate.id);
 
       const members = (chosenOpt?.builds || []).map((b) => {
-        const cur = finalStates.get(b.id) || { r: 0, t: 0 };
+        const cur = finalStates.get(bodyOf(b.id)) || { r: 0, t: 0 };
         const monInfo = byId.get(b.id);
         const ready = isOpening || Boolean(cleared) || (cur.r >= b.r && cur.t >= b.t);
         const missingParts = [];
@@ -1648,12 +1665,20 @@ function main() {
   const prereqModes = new Map();
   const addPrereq = (id, mode) => {
     if (!id) return;
+    id = bodyOf(id);
     if (!prereqModes.has(id)) prereqModes.set(id, new Set());
     prereqModes.get(id).add(mode);
   };
   for (const u of ugDetails) for (const m of u.team) addPrereq(m.id, 'ug');
   for (const c of candyDetails) for (const m of c.team) addPrereq(m.id, 'candy');
   for (const b of blocDetails) for (const m of b.team) addPrereq(m.id, 'bloc');
+  if (simulation) {
+    for (const battle of eliteClears) {
+      for (const build of [...battle.builds, ...(battle.capture?.builds ?? [])]) {
+        if (initBoxSet.has(bodyOf(build.id))) addPrereq(build.id, 'elite');
+      }
+    }
+  }
   for (const g of gateEntries) {
     if (g.opening) {
       for (const m of g.members || []) addPrereq(m.id, 'open');
@@ -1662,7 +1687,7 @@ function main() {
   const regularIds = [];
   const legendIds = [];
   const benchLegendIds = [];
-  const modeOrder = ['ug', 'candy', 'bloc', 'open', 'tower'];
+  const modeOrder = ['ug', 'candy', 'bloc', 'open', 'elite', 'tower'];
   const sortPrereq = (a, b) =>
     b.modes.length - a.modes.length ||
     (byId.get(b.id)?.bst || 0) - (byId.get(a.id)?.bst || 0) ||
@@ -1941,6 +1966,7 @@ function main() {
 
   // 9. v7 确定性目标推进章节（stages[]）+ 章内严格因果纵向执行步（steps[]）
   const SHORT_FORM_ZH = {
+    72001: '解放胡帕',
     64602: '焰白酋雷姆',
     64601: '暗黑酋雷姆',
     48701: '起源骑拉帝纳',
@@ -1950,6 +1976,7 @@ function main() {
     64904: '冰冻卡带'
   };
   const SHORT_FORM_EN = {
+    72001: 'Hoopa Unbound',
     64602: 'White Kyurem',
     64601: 'Black Kyurem',
     48701: 'Origin Giratina',
@@ -2405,7 +2432,7 @@ function main() {
   }));
 
   const co = timeline.baseline?.carryover || null;
-  const leagueMeta = (leagueData.leagues || []).map((lg) => ({
+  const leagueMeta = (timeline.v7Meta?.leagueMeta ?? leagueData.leagues ?? []).map((lg) => ({
     region: lg.region,
     regionZh: lg.regionZh,
     regionEn: lg.regionEn,
@@ -2417,7 +2444,7 @@ function main() {
     }))
   }));
   const openingPayload = isV7 ? {
-    planId: 'node0-v7-0a',
+    planId: timeline.baseline?.planId ?? 'node0-v7-0a',
     startingForms: routeStartingForms,
     boxCount: prerequisites.totalCount + prerequisites.benchLegendCount,
     regularCount: prerequisites.regularCount,
@@ -2448,7 +2475,7 @@ function main() {
 
   const payload = {
     schemaVersion: isV7 ? 7 : (isV6 ? 6 : 5),
-    gameVersion: leagueData.gameVersion ? `v${String(leagueData.gameVersion).replace(/^v/i, '')}` : (gateData.gameVersion || 'v0.5.21'),
+    gameVersion: simulation?.gameVersion ?? (leagueData.gameVersion ? `v${String(leagueData.gameVersion).replace(/^v/i, '')}` : (gateData.gameVersion || 'v0.5.21')),
     generatedAt: new Date().toISOString(),
     v4Meta: timeline.v4Meta || null,
     v5Meta: {
@@ -2487,7 +2514,8 @@ function main() {
       v7Meta: {
         completedWeeks: timeline.weeks?.length ?? 0,
         maxWeeks: timeline.assumptions?.maxWeeks ?? (timeline.weeks?.length || 0),
-        eliteThreshold: { trials: ELITE_TRIALS, minWins: ELITE_M7_MIN_WINS, minWinRatePct: 1 },
+        ...(simulation ? { simulation } : {}),
+        eliteThreshold: { trials: ELITE_TRIALS, minWins: ELITE_M7_MIN_WINS, minWinRatePct: 100 * ELITE_M7_MIN_WINS / ELITE_TRIALS },
         flags: timeline.v7Flags || null,
         eliteSummary: timeline.v7Meta?.eliteSummary || null,
         focusCount: timeline.v7Meta?.focusCount ?? 0,
@@ -2512,8 +2540,8 @@ function main() {
       ...(isV7 ? {
         ugSlots: baseUgSlots,
         ugDailyTripCap: baseUgRates.dailyTripCap,
-        ugFullCapacityDailyShards: baseUgRates.fullCapacityDaily,
-        ugFullCapacityRealShardsDaily: baseUgRates.fullRealShardsDaily,
+        ugFullCapacityDailyShards: ugDetails.length >= 12 ? baseUgRates.fullCapacityDaily : null,
+        ugFullCapacityRealShardsDaily: ugDetails.length >= 12 ? baseUgRates.fullRealShardsDaily : null,
         eliteZoneCleared: 0,
         eliteZoneTotal,
         eliteZoneGemClears: 0,

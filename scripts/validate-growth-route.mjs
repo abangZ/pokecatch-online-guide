@@ -2,15 +2,21 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const dataDir = new URL('../docs/.vitepress/data/', import.meta.url);
 const readJson = (name) => JSON.parse(readFileSync(new URL(name, dataDir), 'utf8'));
-const trials = 200;
+const route = process.argv[2] === '-' ? JSON.parse(readFileSync(0, 'utf8')) : readJson('growth-route.json');
+const kalos = route.opening?.planId === 'post-kalos-zero-inventory';
+const simulation = route.v7Meta?.simulation;
+const baseId = id => kalos ? (simulation?.megaBases?.[id] ?? id) : id;
+const ugTeams = kalos ? 10 : 12;
+const trials = kalos ? 1000 : 200;
 const unlockMinWins = 20;
-const v7UnlockMinWins = 2;
+const v7UnlockMinWins = kalos ? 631 : 2; // Wilson lower bound (95%) >= 0.60 at N=1000
 const backupMinWins = 10;
 const tasteLabels = ['无口味', '+10.0%', '+13.4%', '+16.2%', '+18.4%', '+20.0%'];
 const expectedGates = new Map([
   ['649/1', 64903], ['649/2', 64901], ['649/3', 64902], ['649/4', 64904],
   ['643/1', 64602], ['644/1', 64601], ['487/1', 48701]
 ]);
+if (kalos) expectedGates.set('720/1', 72001);
 const lockedForms = new Set(expectedGates.values());
 const errors = [];
 
@@ -51,7 +57,6 @@ function checkChanges(value, label, required) {
   return changes.length;
 }
 
-const route = process.argv[2] === '-' ? JSON.parse(readFileSync(0, 'utf8')) : readJson('growth-route.json');
 const bosses = new Map(readJson('legend-challenges.json').bosses.map(boss => [boss.foeId, boss]));
 const v2 = route.schemaVersion >= 2 || route.gates != null;
 const v3 = route.schemaVersion >= 3;
@@ -90,7 +95,7 @@ if (v6) {
     'v6Meta.tasteConfigVersion must be a non-empty string');
   check(v6Meta?.discreteLedger === true, 'v6Meta.discreteLedger must be true');
   check(v6Meta?.shopOfferModeled === true, 'v6Meta.shopOfferModeled must be true');
-  check(v6Meta?.fullCandidateScan === true, 'v6Meta.fullCandidateScan must be true');
+  check(v6Meta?.fullCandidateScan === !kalos, 'v6Meta.fullCandidateScan must match the search policy');
   check(v6Meta?.towerWeeksCount === 6, `v6Meta.towerWeeksCount must be 6; got ${v6Meta?.towerWeeksCount}`);
   if (v6Meta?.certificates && Object.keys(v6Meta.certificates).length > 0) {
     check(v6Meta.certificates.ug?.uniqueUids === 36,
@@ -106,17 +111,33 @@ if (v7) {
   const { opening, v7Meta, ugSlotMilestone, eliteClears, arceusBranch } = route;
   check(opening && typeof opening === 'object', 'v7 requires opening provenance object');
   if (opening) {
-    check(opening.boxCount === 54, `opening.boxCount must be 54; got ${opening.boxCount}`);
-    check(opening.regularCount === 4 && opening.legendCount === 50,
-      `opening must have 4 regular + 50 legend/mythical; got ${opening.regularCount} + ${opening.legendCount}`);
+    if (kalos) {
+      check(simulation?.gameVersion === route.gameVersion && simulation?.sha256?.startsWith(simulation.build),
+        'Kalos route must identify the simulated build');
+      check(simulation?.profiles >= 12 && simulation?.collectionProfiles >= 4, 'Missing continuous save replays');
+      check(opening.boxCount === opening.regularCount + opening.legendCount &&
+        opening.regularCount === route.prerequisites.regularCount &&
+        opening.legendCount === route.prerequisites.legendCount + route.prerequisites.benchLegendCount,
+        'Kalos opening must match the full prerequisite list');
+      check([opening.expBankM, opening.rareCandyBank, opening.bpBank, opening.candyBank, opening.spicyBank,
+        opening.dryBank, ...opening.rawGeodes].every(n => n === 0), 'Kalos route starts with zero inventory');
+      check(opening.itemizedExpCandies === null, 'Kalos route must not import day-zero candy drops');
+      for (const [id, base] of Object.entries(simulation?.megaBases ?? {})) {
+        check(+id >= 70000 && Math.floor((+id - 70000) / 10) === base, `Invalid Mega base ${id}/${base}`);
+      }
+    } else {
+      check(opening.boxCount === 54, `opening.boxCount must be 54; got ${opening.boxCount}`);
+      check(opening.regularCount === 4 && opening.legendCount === 50,
+        `opening must have 4 regular + 50 legend/mythical; got ${opening.regularCount} + ${opening.legendCount}`);
+      check(opening.itemizedExpCandies != null, 'opening.itemizedExpCandies provenance is required');
+    }
     check(Array.isArray(opening.startingForms) && opening.startingForms.length === 0,
       `opening.startingForms must be empty for Node 0-A; got ${JSON.stringify(opening.startingForms)}`);
     check(opening.ugSlots === 3 && opening.dailyTripCap === 10 && opening.realShardBank === 0,
       `opening must start at 3 UG slots (10 trips/day) and 0 real shards`);
-    check(opening.itemizedExpCandies != null, 'opening.itemizedExpCandies provenance is required');
   }
   check(v7Meta?.eliteThreshold?.trials === trials && v7Meta?.eliteThreshold?.minWins === v7UnlockMinWins,
-    'v7Meta.eliteThreshold must specify 200 trials and minWins=2');
+    `v7Meta.eliteThreshold must specify ${trials} trials and minWins=${v7UnlockMinWins}`);
   if (ugSlotMilestone) {
     check(ugSlotMilestone.fromSlots === 3 && ugSlotMilestone.slot === 4 &&
       ugSlotMilestone.fromTrips === 10 && ugSlotMilestone.toTrips === 12 &&
@@ -208,14 +229,14 @@ if (v3) {
 
 function checkOpeningCoverage(ids, label) {
   for (const id of ids) {
-    check(openingIds.has(id), `${label} Pokémon ${id} is missing from prerequisites.regularIds or prerequisites.legendIds`);
+    check(openingIds.has(baseId(id)), `${label} Pokémon ${id} is missing from prerequisites.regularIds or prerequisites.legendIds`);
   }
 }
 
 const startingForms = new Set(list(route.startingForms, 'startingForms'));
 const baseline = {};
 for (const [mode, spec] of Object.entries({
-  ugDetails: { expectedCount: 12, teamSize: 3 },
+  ugDetails: { expectedCount: ugTeams, teamSize: 3 },
   candyDetails: { expectedCount: 18, teamSize: 6 },
   blocDetails: { expectedCount: 16, teamSize: 10 }
 })) {
@@ -234,8 +255,8 @@ for (const [mode, spec] of Object.entries({
 
 if (v6) {
   const baseUgIds = (route.baseline?.ugDetails ?? []).flatMap(entry => (entry.team ?? []).map(m => m.id));
-  check(baseUgIds.length === 36 && new Set(baseUgIds).size === 36,
-    `baseline.ugDetails must contain 36 unique Pokémon IDs; got ${new Set(baseUgIds).size}/${baseUgIds.length}`);
+  check(baseUgIds.length === ugTeams * 3 && new Set(baseUgIds.map(baseId)).size === ugTeams * 3,
+    `baseline.ugDetails must contain ${ugTeams * 3} unique Pokémon IDs`);
 }
 
 const blocTotalCount = route.baseline?.blocTotalCount;
@@ -437,7 +458,7 @@ function checkClearTraining(clear, clearCol, label) {
   const ids = builds.map(build => build?.id);
   if (!check(isTeam(ids) && new Set(ids).size === 6, `${label}.builds must contain six distinct members`)) return;
 
-  const trained = new Map(ids.map(id => [id, { rank: 0, taste: 0 }]));
+  const trained = new Map(ids.map(id => [baseId(id), { rank: 0, taste: 0 }]));
   for (const node of nodesByUid.values()) {
     const state = trained.get(node.id);
     if (!state || node.col > clearCol) continue;
@@ -450,7 +471,7 @@ function checkClearTraining(clear, clearCol, label) {
   }
 
   for (const build of builds) {
-    const { rank, taste } = trained.get(build.id);
+    const { rank, taste } = trained.get(baseId(build.id));
     const at = `${label} member ${build.id} at ${clear.after ?? 'opening'} (col ${clearCol})`;
     check(Number.isInteger(build.r) && build.r >= 0 && rank >= build.r,
       `${at} requires rank R${build.r}; route has R${rank}`);
@@ -578,9 +599,11 @@ if (v7) {
         for (const [slotIdx, b] of (ec.builds || []).entries()) {
           v7ReplayedBattleSlots++;
           const slotLabel = `${label} ${ec.key} slot[${slotIdx}] (mon ${b.id})`;
-          check(owned.has(b.id) && lv100.has(b.id), `${slotLabel} deployed before owned/Lv.100`);
-          const curR = monRank.get(b.id) ?? 0;
-          const curT = monTaste.get(b.id) ?? 0;
+          const base = baseId(b.id);
+          check(owned.has(base) && lv100.has(base), `${slotLabel} deployed before owned/Lv.100`);
+          const curR = monRank.get(base) ?? 0;
+          const curT = monTaste.get(base) ?? 0;
+          if (base !== b.id) check(simulation.openingMegas.includes(b.id) || curR === 5, `${slotLabel} lacks Mega stone`);
           check(curR >= b.r, `${slotLabel} requires R${b.r}, replayed state has R${curR}`);
           check(curT >= b.t, `${slotLabel} requires taste ${b.t}, replayed state has ${curT}`);
         }
@@ -653,12 +676,12 @@ if (v6) {
     const ug = list(snap.ugDetails, `stageSnapshots[${idx}].ugDetails`);
     const candy = list(snap.candyDetails, `stageSnapshots[${idx}].candyDetails`);
     const bloc = list(snap.blocDetails, `stageSnapshots[${idx}].blocDetails`);
-    check(ug.length === 12, `stageSnapshots[${idx}].ugDetails must have 12 teams`);
+    check(ug.length === ugTeams, `stageSnapshots[${idx}].ugDetails must have ${ugTeams} teams`);
     check(candy.length === 18, `stageSnapshots[${idx}].candyDetails must have 18 teams`);
     check(bloc.length === 16, `stageSnapshots[${idx}].blocDetails must have 16 teams`);
     const ugIds = ug.flatMap(u => u.ids ?? []);
-    check(ugIds.length === 36 && new Set(ugIds).size === 36,
-      `stageSnapshots[${idx}] UG lineup must have 36 unique IDs; got ${new Set(ugIds).size}/${ugIds.length}`);
+    check(ugIds.length === ugTeams * 3 && new Set(ugIds.map(baseId)).size === ugTeams * 3,
+      `stageSnapshots[${idx}] UG lineup must have ${ugTeams * 3} unique IDs`);
   }
   // 终态三副本快照与顶部 KPI 守恒校验（杜绝冻结节点 0 卡片；v7 按当前槽位上限 10/12 行核算）
   const finalSnap = snapshots.at(-1);
