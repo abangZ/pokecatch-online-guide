@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import modes from '../../data/core-modes-0232.json';
 import index from '../../data/pokemon-index.json';
+import { scoreModes, type Priority } from './corePriority';
+import { RARITY_ORDER } from './rarity';
 
 type Mode = 'underground' | 'boss' | 'factory';
 type Role = 'endgame' | 'battle' | 'gate';
@@ -20,6 +22,7 @@ interface Member {
 interface CorePools {
   version: string;
   members: Member[];
+  priority: { version: string; runs: Record<typeof scoreModes[number], number>; rows: Record<number, Priority> };
 }
 export declare const data: CorePools;
 
@@ -75,7 +78,7 @@ function indexElite(file: string, forms: Map<number, Form>) {
 }
 
 export default {
-  watch: ['../../../guide/core-pokemon-pools.md', '../../data/legend-{challenges,elite-v1}.json'],
+  watch: ['../../../guide/core-pokemon-pools.md', '../../data/legend-{challenges,elite-v1}.json', '../../data/core-priority.json'],
   load(files: string[]): CorePools {
     const file = files.find(f => f.endsWith('core-pokemon-pools.md'));
     const archive = files.find(f => f.endsWith('legend-elite-v1.json'))
@@ -115,6 +118,23 @@ export default {
       throw new Error('Review the published core pool: expected 100 forms across 72 + 12 + 12 members.');
     }
     indexElite(archive, forms);
-    return { version: modes.version, members };
+    const scores = files.find(f => f.endsWith('core-priority.json'));
+    if (!scores) throw new Error('Missing core priority measurements');
+    const priority = JSON.parse(readFileSync(scores, 'utf8')) as CorePools['priority'] & { rosterBuild: string };
+    if (priority.rosterBuild !== modes.build || Object.keys(priority.rows).length !== members.length) {
+      throw new Error('Core priority measurements do not match this roster');
+    }
+    for (const member of members) {
+      const row = priority.rows[member.key];
+      if (!row || !RARITY_ORDER.includes(row.rarity)) throw new Error('Missing rarity for ' + member.key);
+      for (const mode of scoreModes) {
+        const plays = member.forms.some(f => mode === 'elite' ? f.elite.length : f.modes.includes(mode));
+        const result = row[mode];
+        if (Boolean(result) !== plays || (result && !(result.count > 0 && result.score >= 0 && result.score <= 100))) {
+          throw new Error(`Invalid ${mode} score for #${member.key}`);
+        }
+      }
+    }
+    return { version: modes.version, members, priority };
   }
 };

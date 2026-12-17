@@ -2,6 +2,8 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import { data } from '../utils/corePools.data';
+import { defaultWeights, priorityScore, scoreModes, type ScoreMode, type SortKey } from '../utils/corePriority';
+import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -16,6 +18,26 @@ type Activity = Form['modes'][number];
 type Filter = 'all' | 'endgame' | 'prerequisites';
 const pool = ref<Filter>('all');
 const activity = ref<Activity | 'any' | 'elite'>('any');
+const rarity = ref<RarityKey | 'any'>('any');
+const sort = ref<SortKey>('overall');
+const weights = ref({ ...defaultWeights });
+const sumWeights = computed(() => scoreModes.reduce((sum, mode) => sum + weights.value[mode], 0));
+const availableRarities = RARITY_ORDER.filter(key => Object.values(data.priority.rows).some(row => row.rarity === key));
+const scoreDialog = ref<HTMLDialogElement | null>(null);
+const detail = ref<Member | null>(null);
+const breakdown = computed(() => {
+  if (!detail.value) return [];
+  const row = data.priority.rows[detail.value.key];
+  return scoreModes.flatMap(mode => {
+    const result = row[mode];
+    return result ? [{ mode, ...result }] : [];
+  });
+});
+async function showScores(member: Member) {
+  detail.value = member;
+  await nextTick();
+  scoreDialog.value?.showModal();
+}
 const eliteDialog = ref<HTMLDialogElement | null>(null);
 const selected = ref<{ form: Form; role: Member['role'] } | null>(null);
 const numerals = ['', 'I', 'II', 'III', 'IV', 'V'];
@@ -38,6 +60,22 @@ const activities = {
 const shortNames = {
   underground: ['地下', 'UG'], boss: ['方块', 'Boss'], factory: ['工厂', 'Factory']
 } as const;
+const localize = (pair: readonly [string, string]) => t(pair[0], pair[1]);
+const labels = { ...activities, elite: ['精英挑战', 'Elite battles'], overall: ['综合', 'Overall'] } as const;
+const units = {
+  underground: ['每趟等效碎片', 'Shard equivalents per trip'], boss: ['方块与彩虹糖', 'Blocks + rainbow candy'],
+  factory: ['糖果经验', 'Candy XP'], elite: ['胜率', 'Win rate']
+} as const;
+function metric(mode: ScoreMode, value: number) {
+  if (mode === 'elite') return (value * 100).toFixed(1) + '%';
+  return value.toLocaleString(isEn.value ? 'en-US' : 'zh-CN', { maximumFractionDigits: 2 });
+}
+function lift(mode: ScoreMode, before: number, after: number) {
+  const change = after - before;
+  if (mode !== 'elite' && !before) return '—';
+  const value = mode === 'elite' ? change * 100 : change / before * 100;
+  return (value > 0 ? '+' : '') + value.toFixed(1) + (mode === 'elite' ? t(' 个百分点', ' pp') : '%');
+}
 const formNames: Record<number, string> = {
   487: 'Giratina (Altered Forme)', 648: 'Meloetta (Aria Forme)',
   492: 'Shaymin (Land Forme)', 720: 'Hoopa Confined'
@@ -73,7 +111,7 @@ function purpose(member: Member) {
 const roster = data.members.map(member => {
   const modes = [...new Set(member.forms.flatMap(form => form.modes))];
   const terms = member.forms.flatMap(({ id, name }) => [name, index[id].nameZh, index[id].nameEn, formNames[id] || '']);
-  return { ...member, modes, text: [...terms, index[member.key].nameZh, index[member.key].nameEn].join(' ').toLowerCase() };
+  return { ...member, modes, priority: data.priority.rows[member.key], text: [...terms, index[member.key].nameZh, index[member.key].nameEn].join(' ').toLowerCase() };
 });
 const endgame = roster.filter(m => m.role === 'endgame').sort((a, b) => b.modes.length - a.modes.length || b.forms.length - a.forms.length || a.key - b.key);
 const battles = roster.filter(m => m.role === 'battle').sort((a, b) => Number(b.outside) - Number(a.outside));
@@ -85,29 +123,38 @@ const pools = computed(() => [
 ] as const);
 function selectPool(next: Filter) {
   pool.value = next;
-  if (next === 'prerequisites' && activity.value !== 'elite') activity.value = 'any';
+  if (next === 'prerequisites') {
+    if (activity.value !== 'elite') activity.value = 'any';
+    if (sort.value !== 'elite') sort.value = 'overall';
+  }
 }
 function reset() {
   selectPool('all');
   activity.value = 'any';
+  rarity.value = 'any';
+  sort.value = 'overall';
   query.value = '';
 }
 const sections = computed(() => {
   const search = query.value.trim().toLowerCase();
   const id = /^#?\d+$/.test(search) ? Number(search.replace('#', '')) : null;
   const groups = [
-    { title: t('池 1 · 终局出战', 'Pool 1 · Endgame'), rows: endgame, hint: t('按适用玩法数排序', 'Most modes first') },
+    { title: t('池 1 · 终局出战', 'Pool 1 · Endgame'), rows: endgame, hint: t('分数越高，越推荐优先培养', 'Higher scores get priority') },
     { title: t('池 2 · 前置出战', 'Pool 2 · Battle prerequisites'), rows: battles, hint: t('按获取路线标注进阶', 'Ranks for this route') },
     { title: t('池 2 · 只需持有或带队', 'Pool 2 · Ownership or party checks'), rows: gates, hint: t('这条获取路线无需专门培养', 'No training needed for this route') }
   ];
   return groups.map(group => ({ ...group, rows: group.rows.filter(member => {
     if (pool.value === 'endgame' && member.role !== 'endgame') return false;
     if (pool.value === 'prerequisites' && member.role === 'endgame') return false;
+    if (rarity.value !== 'any' && member.priority.rarity !== rarity.value) return false;
+    if (sort.value !== 'overall' && !member.priority[sort.value]) return false;
     if (activity.value === 'elite') {
       if (!member.forms.some(form => form.elite.length)) return false;
     } else if (activity.value !== 'any' && !member.modes.includes(activity.value)) return false;
     return id === null ? member.text.includes(search) : member.key === id || member.forms.some(form => form.id === id);
-  }) })).filter(group => group.rows.length);
+  }).map(member => ({ ...member, score: priorityScore(member.priority, sort.value, weights.value) }))
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+  })).filter(group => group.rows.length);
 });
 const total = computed(() => sections.value.reduce((count, section) => count + section.rows.length, 0));
 </script>
@@ -125,22 +172,54 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <option value="any">{{ t('全部玩法', 'All modes') }}</option>
         <option value="elite">{{ t('作战 · 精英挑战', 'Elite battles') }}</option>
         <template v-if="pool !== 'prerequisites'">
-          <option v-for="(label, key) in activities" :key="key" :value="key">{{ t(...label) }}</option>
+          <option v-for="(label, key) in activities" :key="key" :value="key">{{ localize(label) }}</option>
         </template>
       </select>
-      <input v-model="query" type="search" class="pc-input" :placeholder="t('搜索名称或编号', 'Search name or ID')"
+      <select v-model="rarity" class="pc-select" :aria-label="t('筛选稀有度', 'Filter by rarity')">
+        <option value="any">{{ t('全部稀有度', 'All rarities') }}</option>
+        <option v-for="key in availableRarities" :key="key" :value="key">{{ rarityLabel(key, isEn) }}</option>
+      </select>
+      <select v-model="sort" class="pc-select sort" :aria-label="t('优先级排序', 'Sort by priority')">
+        <option value="overall">{{ t('综合评分 ↓', 'Overall score ↓') }}</option>
+        <template v-for="mode in scoreModes" :key="mode">
+          <option v-if="pool !== 'prerequisites' || mode === 'elite'" :value="mode">{{ localize(labels[mode]) }} ↓</option>
+        </template>
+      </select>
+      <input v-model="query" type="search" class="pc-input" :placeholder="t('搜索名称或编号', 'Name or ID')"
         :aria-label="t('搜索名称或编号', 'Search name or ID')" />
     </div>
     <div class="scope">
       <span role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
-      <button v-if="query || activity !== 'any' || pool !== 'all'" type="button" class="reset" @click="reset">
+      <button v-if="query || activity !== 'any' || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
         {{ t('重置筛选', 'Reset filters') }}
       </button>
+      <details class="rules scoring">
+        <summary>{{ t('综合权重与评分', 'Weights & scoring') }} · v{{ data.priority.version }}</summary>
+        <div class="weights">
+          <label v-for="mode in scoreModes" :key="mode">
+            <span>{{ localize(labels[mode]) }}</span>
+            <output>{{ sumWeights ? Math.round(100 * weights[mode] / sumWeights) + '%' : '—' }}</output>
+            <input type="range" v-model.number="weights[mode]" min="0" max="100" step="5"
+              :aria-label="localize(labels[mode])" />
+          </label>
+        </div>
+        <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复等权', 'Equal weights') }}</button>
+        <div class="explanation">
+          <p>{{ t('同一推荐阵容、站位和随机种子下，仅将目标从满级非异色 R0 无口味练到 R5，较高的攻击项加成 20%（同值取特攻）。假定已有出战形态，不计获取和培养成本。',
+            'Same lineup, order and seeds. Only the target changes, from non-Shiny Lv. 100 R0 without Taste to R5 with +20% to its stronger attack (SpA on ties). Assumes forms are available and excludes costs.') }}</p>
+          <p>{{ t('资源队友为裸 R0。地下 10 支收益队均从 1 层出发，晶洞按商店价折算，按单趟统计，未折算耗时。方块与工厂均取裸队和满练队两套推荐名单。方块按一周 5 个工作日和 2 个周末日加权，每颗彩虹糖和普通方块各算 1。工厂只计经验糖。',
+            'Resource teammates are R0. The 10 Underground squads start on floor 1. Geodes use gem shop prices. Results are per trip, regardless of duration. Boss and Factory use both R0 and R5 lineups. Blocks and rainbow candy count equally, weighted 5 weekdays to 2 weekend days. Factory counts XP candy only.') }}</p>
+          <p>{{ tf('每只宝可梦对同一精英首领只测一支推荐队伍，依次从 III、II、IV、I、V 阶选取第一支匹配的队伍，队友进阶与挑战阶级相同、无口味。每种场景各测前后两组，地下和精英各 {n} 场，方块每种口味与工厂每队各 {m} 场。',
+            'Elite uses one squad per member and boss, first eligible in tier order III, II, IV, I, V. Teammates match the tier with no Taste. Each side uses {n} trials per Underground or Elite team and {m} per Boss flavor or Factory team.', { n: data.priority.runs.elite, m: data.priority.runs.boss }) }}</p>
+          <p>{{ t('单项分将各出战场景的平均增量相加，除以该玩法的最高总增量再乘 100，非正值记 0 分。综合分按上方权重加权，未出战项记 0 分。单项排序只列有样本的成员。分数接近时可视为同档，点击分数查看实测值。若平均增量的绝对值在两倍标准误以内，会提示未见稳定提升。',
+            'Each mode sums mean gains across appearances and scales them to 100 for the best total, with a floor of 0. Overall uses the weights above with missing modes scored as zero. Single-mode sorts show tested members only. Treat close scores as ties. Select a score for results. We flag gains within two standard errors of zero.') }}</p>
+        </div>
+      </details>
       <details class="rules">
         <summary>{{ t('入选规则', 'Selection') }} · {{ t('名单基准', 'Roster baseline') }} v{{ data.version }}</summary>
         <div class="explanation">
-          <p>{{ t('池 1 合并了地下通道收益档的 30 个成员、宝可方块首领新增的 39 个成员和糖果工厂新增的 3 个成员。玩法数表示同一成员能参加几项活动，不代表培养顺序。',
-            'Pool 1 starts with 30 Underground members on the reward plan. Pokéblock Boss adds 39 and Candy Factory adds 3. Mode coverage is not a training order.') }}</p>
+          <p>{{ t('池 1 合并了地下通道收益档的 30 个成员、宝可方块首领新增的 39 个成员和糖果工厂新增的 3 个成员。',
+            'Pool 1 starts with 30 Underground members on the reward plan. Pokéblock Boss adds 39 and Candy Factory adds 3.') }}</p>
           <p>{{ t('普通超级进化和基础形态共用个体。独立捕获的传说超级进化、原始形态分别计算。两池共 96 个成员、100 个形态，普通和异色可能需要分别捕获。',
             'Regular Mega Evolutions share a slot with their base form. Separately caught legendary Megas and Primal forms count individually. The two pools cover 96 members and 100 forms. Regular and Shiny variants may require separate catches.') }}</p>
           <p>{{ t('池 2 只列这条获取路线额外用到的成员。起始阵容按 54 个普通 Lv.100、R0、未开味的成员计算。12 个出战成员中有 6 个也用于解锁，只计一次。',
@@ -150,6 +229,10 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         </div>
       </details>
     </div>
+    <div v-if="!sumWeights && sort === 'overall'" role="alert" class="weight-warning">
+      {{ t('请至少为一种玩法设置权重。', 'Assign weight to at least one mode.') }}
+      <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复等权', 'Equal weights') }}</button>
+    </div>
     <div v-if="!total" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
     <section v-for="group in sections" :key="group.title" :aria-label="group.title">
       <div class="pc-section-title" role="heading" aria-level="2">
@@ -157,37 +240,74 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <span class="hint">{{ group.hint }}</span>
       </div>
       <div class="member-grid" :class="{ prerequisites: group.rows[0].role !== 'endgame' }">
-        <div v-for="m in group.rows" :key="m.key" class="member" :class="{ shared: m.forms.length > 1 }">
-          <span v-if="m.forms.length > 1" class="shared-note">{{ t('共用个体', 'Shared') }}</span>
-          <div v-for="form in m.forms" :key="form.id" class="form"
-            :style="{ '--type': types[index[form.id].types[0]].color }">
-            <button type="button" class="dex-link" @click="openQuickDex(form.id)"
-              :aria-label="tf('查看{name}图鉴', 'View {name} in Pokédex', { name: name(form) })">
-              <span class="number">#{{ form.id }}</span>
-              <span v-if="m.outside" class="outside">{{ t('起始池外', 'Not in start') }}</span>
-              <span class="sprite"><img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" /></span>
-              <span class="name">{{ name(form) }}</span>
-              <span class="types">
-                <span v-for="type in index[form.id].types" :key="type" class="pc-type-pill"
-                  :style="{ backgroundColor: types[type].color, color: getTypeTextColor(type) }">{{ typeName(type) }}</span>
-              </span>
-              <span v-if="m.role === 'endgame'" class="modes">
-                <span v-for="mode in form.modes" :key="mode" :class="{ selected: activity === mode }" :title="t(...activities[mode])">
-                  {{ t(...shortNames[mode]) }}
+        <div v-for="(m, pos) in group.rows" :key="m.key" class="member" :class="{ shared: m.forms.length > 1 }">
+          <div class="member-forms">
+            <span v-if="m.forms.length > 1" class="shared-note">{{ t('共用个体', 'Shared') }}</span>
+            <div v-for="form in m.forms" :key="form.id" class="form"
+              :style="{ '--type': types[index[form.id].types[0]].color }">
+              <button type="button" class="dex-link" @click="openQuickDex(form.id)"
+                :aria-label="tf('查看{name}图鉴', 'View {name} in Pokédex', { name: name(form) })">
+                <span class="number">#{{ form.id }}</span>
+                <span v-if="m.outside" class="outside">{{ t('起始池外', 'Not in start') }}</span>
+                <span class="sprite"><img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" /></span>
+                <span class="name">{{ name(form) }}</span>
+                <span class="types">
+                  <span v-for="type in index[form.id].types" :key="type" class="pc-type-pill"
+                    :style="{ backgroundColor: types[type].color, color: getTypeTextColor(type) }">{{ typeName(type) }}</span>
                 </span>
-              </span>
-              <span v-else class="purpose">{{ purpose(m) }}</span>
-            </button>
-            <button v-if="form.elite.length" type="button" class="battle-tag" aria-haspopup="dialog"
-              :aria-label="tf('查看{name}的精英作战记录，{n} 个首领', 'View Elite battles for {name}: {n} bosses', { name: name(form), n: form.elite.length })"
-              @click="showElite(form, m.role)">
-              {{ tf('作战 · 精英首领 {n}', 'Elite battles · {n}', { n: form.elite.length }) }}
-              <span class="vpi-arrow-right" aria-hidden="true" />
-            </button>
+                <span v-if="m.role === 'endgame'" class="modes">
+                  <span v-for="mode in form.modes" :key="mode" :class="{ selected: activity === mode }" :title="localize(activities[mode])">
+                    {{ localize(shortNames[mode]) }}
+                  </span>
+                </span>
+                <span v-else class="purpose">{{ purpose(m) }}</span>
+              </button>
+              <button v-if="form.elite.length" type="button" class="battle-tag" aria-haspopup="dialog"
+                :aria-label="tf('查看{name}的精英作战记录，{n} 个首领', 'View Elite battles for {name}: {n} bosses', { name: name(form), n: form.elite.length })"
+                @click="showElite(form, m.role)">
+                {{ tf('作战 · 精英首领 {n}', 'Elite battles · {n}', { n: form.elite.length }) }}
+                <span class="vpi-arrow-right" aria-hidden="true" />
+              </button>
+            </div>
           </div>
+          <button v-if="m.score !== null" type="button" class="score" aria-haspopup="dialog"
+            :aria-label="name(m.forms[0]) + ' · ' + localize(labels[sort]) + ' ' + m.score.toFixed(1)"
+            @click="showScores(m)">
+            <span v-if="m.role === 'endgame'" class="place">{{ pos + 1 }}</span>
+            <span>{{ sort === 'overall' ? localize(labels.overall) : sort === 'elite' ? t('精英', 'Elite') : localize(shortNames[sort]) }}</span>
+            <strong>{{ m.score.toFixed(1) }}</strong>
+            <span class="vpi-arrow-right" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </section>
+    <dialog ref="scoreDialog" class="elite-dialog" aria-labelledby="score-heading" @close="detail = null"
+      @click.self="scoreDialog?.close()">
+      <div v-if="detail" class="elite-content">
+        <div class="elite-head">
+          <img :src="pokemonSpriteUrl(detail.forms[0].id)" width="48" height="48" alt="" />
+          <strong id="score-heading">{{ detail.forms.map(name).join(' / ') }} · {{ t('养满收益', 'Training gains') }}</strong>
+          <button type="button" autofocus @click="scoreDialog?.close()">{{ t('关闭', 'Close') }}</button>
+        </div>
+        <div class="elite-list">
+          <p>{{ t('满级 R0 无口味 → R5 主攻 +20%。数值为出战时的单场均值。', 'Lv. 100 R0 without Taste → R5 with +20% main attack. Values are per appearance.') }}</p>
+          <p v-if="detail.role !== 'endgame'">{{ t('以下仅评估可选精英战。获取前置请按卡片所列要求培养。', 'These optional Elite scores do not change the prerequisites on the card.') }}</p>
+          <div v-for="row in breakdown" :key="row.mode" class="gain-row">
+            <div>
+              <strong>{{ localize(labels[row.mode]) }}</strong>
+                <span class="hint">{{ tf(' · {n} 组', ' · {n} scenarios', { n: row.count }) }}</span>
+              <strong class="points">{{ tf('{n} 分', '{n} pts', { n: row.score.toFixed(1) }) }}</strong>
+            </div>
+            <div class="hint">
+              <span>{{ localize(units[row.mode]) }} {{ metric(row.mode, row.before) }} → {{ metric(row.mode, row.after) }}</span>
+              <strong>{{ lift(row.mode, row.before, row.after) }}</strong>
+            </div>
+            <small v-if="row.uncertain" class="hint">{{ t('样本中未见稳定提升', 'No clear gain in this sample') }}</small>
+          </div>
+          <p>{{ t('单项分还计入出场次数。综合权重可在列表上方调整。', 'Mode scores include frequency. Adjust weights above the list.') }}</p>
+        </div>
+      </div>
+    </dialog>
     <dialog ref="eliteDialog" class="elite-dialog" aria-labelledby="elite-heading" @close="selected = null"
       @click.self="eliteDialog?.close()">
       <div v-if="selected" class="elite-content">
@@ -222,6 +342,32 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 .controls .pc-seg-btn { padding-inline: 10px; }
 .controls .pc-seg-btn span { margin-left: 3px; }
 .scope, .hint, .number, .purpose { color: var(--vp-c-text-2); font-size: 13px; font-weight: 500; }
+.weights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px,100%),1fr)); gap: 10px 20px; margin: 12px 0; }
+.weights label, .gain-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.weights output, .points { margin-left: auto; color: var(--accent); font-weight: 700; }
+.weights input { width: 100%; cursor: pointer; accent-color: var(--accent); }
+.weight-warning { margin-bottom: 12px; }
+.gain-row { border-top: 1px solid var(--pc-border); padding: 12px 0; }
+.gain-row .hint { justify-content: space-between; margin-top: 3px; }
+.gain-row .hint strong { color: var(--vp-c-text-1); }
+.elite-list p { margin-inline: 0; }
+.score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  border-top: 1px solid var(--keyline);
+  border-radius: 0 0 var(--pc-r-md) var(--pc-r-md);
+  background: var(--tint);
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.score strong { font-size: 15px; }
+.score:hover { background: var(--ink); color: white; }
+.place { background: var(--ink); color: white; min-width: 21px; line-height: 21px; border-radius: 5px; }
 .scope { margin: 10px 0 18px; gap: 6px 12px; }
 .rules { margin-left: auto; }
 .rules[open] { width: 100%; padding: 10px 14px; background: var(--vp-c-bg-soft); border-radius: var(--pc-r-md); }
@@ -234,7 +380,6 @@ section + section { margin-top: 26px; }
 .pc-section-title strong { margin-left: 5px; color: var(--accent); }
 .member-grid {
   display: grid;
-  grid-auto-flow: row dense;
   grid-template-columns: repeat(auto-fill, minmax(min(146px, 100%), 1fr));
   gap: 10px;
 }
@@ -242,12 +387,14 @@ section + section { margin-top: 26px; }
 .member {
   position: relative;
   display: flex;
+  flex-direction: column;
   min-width: 0;
   border: 1px solid var(--pc-border);
   border-radius: var(--pc-r-md);
   background: var(--pc-card-bg);
   box-shadow: 0 2px var(--pc-border);
 }
+.member-forms { display: flex; position: relative; flex: 1; }
 .shared { grid-column: span 2; border-color: var(--keyline); }
 .shared-note {
   position: absolute;
@@ -259,7 +406,7 @@ section + section { margin-top: 26px; }
   z-index: 1;
   pointer-events: none;
 }
-.shared::after { position: absolute; content: ''; inset: 30px auto 10px 50%; border-left: 1px dashed var(--keyline); }
+.shared .member-forms::after { position: absolute; content: ''; inset: 30px auto 10px 50%; border-left: 1px dashed var(--keyline); }
 .form {
   flex: 1 1 0;
   min-width: 0;
@@ -289,12 +436,10 @@ section + section { margin-top: 26px; }
 .sprite {
   width: 64px;
   height: 64px;
-  margin-top: -13px;
   background: color-mix(in srgb, var(--type) 10%, var(--pc-card-bg));
   border-radius: 50%;
 }
 .sprite img { image-rendering: pixelated; object-fit: contain; }
-.prerequisites .sprite, .shared .sprite { margin-top: 0; }
 .name { font-size: 14px; font-weight: 750; overflow-wrap: anywhere; text-wrap: balance; }
 .types, .modes { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .types { margin-top: auto; }
@@ -312,11 +457,10 @@ section + section { margin-top: 26px; }
   .controls { gap: 8px; padding: 8px; }
   .controls .pc-seg { display: flex; flex: 1 0 100%; }
   .controls .pc-seg-btn { flex: 1 1 auto; padding-inline: 3px; }
-  .controls .pc-select { max-width: 47%; min-width: 0; padding-inline: 7px; }
-  .controls .pc-input { flex: 1 1 0; min-width: 0; font-size: 16px; padding-inline: 8px; }
+  .controls .pc-select, .controls .pc-input { flex: 1 0 calc(50% - 4px); min-width: 0; width: 0; padding-left: 8px; }
+  .controls .pc-input { font-size: 16px; padding-right: 8px; }
   .member-grid, .member-grid.prerequisites { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .dex-link { padding-inline: 5px; }
-  .sprite { margin-top: 0; }
   .scope { gap: 6px 9px; }
   .outside { right: 5px; }
 }

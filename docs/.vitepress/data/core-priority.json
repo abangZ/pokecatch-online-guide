@@ -1,0 +1,2053 @@
+{
+  "version": "0.6.252",
+  "build": "7babe62851",
+  "rosterBuild": "5c4243f096",
+  "runs": {
+    "factory": 32,
+    "underground": 96,
+    "boss": 32,
+    "elite": 96
+  },
+  "rows": {
+    "3": {
+      "rarity": "rare",
+      "underground": {
+        "before": 674.5,
+        "after": 2367.01042,
+        "count": 1,
+        "gain": 1692.51042,
+        "uncertain": false,
+        "score": 48.24014
+      },
+      "elite": {
+        "before": 0.15,
+        "after": 0.69792,
+        "count": 5,
+        "gain": 2.73958,
+        "uncertain": false,
+        "score": 22.08226
+      }
+    },
+    "45": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 31539375,
+        "after": 37260000,
+        "count": 1,
+        "gain": 5720625,
+        "uncertain": false,
+        "score": 1.93162
+      },
+      "boss": {
+        "before": 20.60714,
+        "after": 23.41667,
+        "count": 3,
+        "gain": 8.42857,
+        "uncertain": false,
+        "score": 43.61284
+      },
+      "elite": {
+        "before": 0.13542,
+        "after": 0.39583,
+        "count": 4,
+        "gain": 1.04167,
+        "uncertain": false,
+        "score": 8.39633
+      }
+    },
+    "65": {
+      "rarity": "rare",
+      "boss": {
+        "before": 21.55134,
+        "after": 23.66964,
+        "count": 2,
+        "gain": 4.23661,
+        "uncertain": false,
+        "score": 21.92194
+      }
+    },
+    "68": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 22.22545,
+        "after": 23.70685,
+        "count": 6,
+        "gain": 8.88839,
+        "uncertain": false,
+        "score": 45.99214
+      },
+      "elite": {
+        "before": 0.55382,
+        "after": 0.7691,
+        "count": 6,
+        "gain": 1.29167,
+        "uncertain": false,
+        "score": 10.41145
+      }
+    },
+    "103": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 40145625,
+        "after": 48178125,
+        "count": 3,
+        "gain": 24097500,
+        "uncertain": false,
+        "score": 8.13675
+      },
+      "boss": {
+        "before": 21.97433,
+        "after": 24.10379,
+        "count": 8,
+        "gain": 17.03571,
+        "uncertain": false,
+        "score": 88.14968
+      },
+      "elite": {
+        "before": 0.35547,
+        "after": 0.71094,
+        "count": 8,
+        "gain": 2.84375,
+        "uncertain": false,
+        "score": 22.92191
+      }
+    },
+    "106": {
+      "rarity": "rare",
+      "boss": {
+        "before": 22.5067,
+        "after": 24.24665,
+        "count": 4,
+        "gain": 6.95982,
+        "uncertain": false,
+        "score": 36.01293
+      },
+      "elite": {
+        "before": 0.25781,
+        "after": 0.4375,
+        "count": 4,
+        "gain": 0.71875,
+        "uncertain": false,
+        "score": 5.79345
+      }
+    },
+    "132": {
+      "rarity": "rare"
+    },
+    "135": {
+      "rarity": "rare",
+      "factory": {
+        "before": 41512500,
+        "after": 49460625,
+        "count": 1,
+        "gain": 7948125,
+        "uncertain": false,
+        "score": 2.68376
+      },
+      "boss": {
+        "before": 29.03125,
+        "after": 29.29018,
+        "count": 2,
+        "gain": 0.51786,
+        "uncertain": false,
+        "score": 2.67962
+      }
+    },
+    "142": {
+      "rarity": "rare",
+      "factory": {
+        "before": 43250625,
+        "after": 51890625,
+        "count": 3,
+        "gain": 25920000,
+        "uncertain": false,
+        "score": 8.75214
+      },
+      "boss": {
+        "before": 27.45536,
+        "after": 29.01786,
+        "count": 2,
+        "gain": 3.125,
+        "uncertain": false,
+        "score": 16.17002
+      },
+      "elite": {
+        "before": 0.42708,
+        "after": 0.94792,
+        "count": 1,
+        "gain": 0.52083,
+        "uncertain": false,
+        "score": 4.19813
+      }
+    },
+    "144": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.07292,
+        "after": 0.35417,
+        "count": 1,
+        "gain": 0.28125,
+        "uncertain": false,
+        "score": 2.267
+      }
+    },
+    "145": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43417265.625,
+        "after": 54953437.5,
+        "count": 4,
+        "gain": 46144687.5,
+        "uncertain": false,
+        "score": 15.5812
+      },
+      "boss": {
+        "before": 25.32068,
+        "after": 26.95089,
+        "count": 6,
+        "gain": 9.78125,
+        "uncertain": false,
+        "score": 50.61216
+      },
+      "elite": {
+        "before": 0.02083,
+        "after": 0.59375,
+        "count": 1,
+        "gain": 0.57292,
+        "uncertain": false,
+        "score": 4.61799
+      }
+    },
+    "146": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 41502375,
+        "after": 52123500,
+        "count": 5,
+        "gain": 53105625,
+        "uncertain": false,
+        "score": 17.93162
+      },
+      "boss": {
+        "before": 24.51563,
+        "after": 25.80804,
+        "count": 4,
+        "gain": 5.16964,
+        "uncertain": false,
+        "score": 26.74982
+      },
+      "elite": {
+        "before": 0.57292,
+        "after": 0.95833,
+        "count": 1,
+        "gain": 0.38542,
+        "uncertain": false,
+        "score": 3.10666
+      }
+    },
+    "150": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43073437.5,
+        "after": 53983125,
+        "count": 3,
+        "gain": 32729062.5,
+        "uncertain": false,
+        "score": 11.05128
+      },
+      "boss": {
+        "before": 24.10446,
+        "after": 25.44375,
+        "count": 10,
+        "gain": 13.39286,
+        "uncertain": false,
+        "score": 69.30009
+      },
+      "elite": {
+        "before": 0.30208,
+        "after": 0.5651,
+        "count": 4,
+        "gain": 1.05208,
+        "uncertain": false,
+        "score": 8.48024
+      }
+    },
+    "154": {
+      "rarity": "rare",
+      "factory": {
+        "before": 39310312.5,
+        "after": 44955000,
+        "count": 2,
+        "gain": 11289375,
+        "uncertain": false,
+        "score": 3.81197
+      }
+    },
+    "181": {
+      "rarity": "rare",
+      "factory": {
+        "before": 40044375,
+        "after": 55738125,
+        "count": 2,
+        "gain": 31387500,
+        "uncertain": false,
+        "score": 10.59829
+      },
+      "boss": {
+        "before": 25.48512,
+        "after": 27.4256,
+        "count": 3,
+        "gain": 5.82143,
+        "uncertain": false,
+        "score": 30.12244
+      },
+      "elite": {
+        "before": 0.17188,
+        "after": 0.63542,
+        "count": 6,
+        "gain": 2.78125,
+        "uncertain": false,
+        "score": 22.41814
+      }
+    },
+    "214": {
+      "rarity": "rare",
+      "underground": {
+        "before": 653.63542,
+        "after": 2179.91667,
+        "count": 1,
+        "gain": 1526.28125,
+        "uncertain": false,
+        "score": 43.50226
+      },
+      "boss": {
+        "before": 21.13337,
+        "after": 23.31083,
+        "count": 8,
+        "gain": 17.41964,
+        "uncertain": false,
+        "score": 90.13629
+      },
+      "elite": {
+        "before": 0.46131,
+        "after": 0.79911,
+        "count": 7,
+        "gain": 2.36458,
+        "uncertain": false,
+        "score": 19.05959
+      }
+    },
+    "226": {
+      "rarity": "rare",
+      "elite": {
+        "before": 0.45833,
+        "after": 0.86458,
+        "count": 1,
+        "gain": 0.40625,
+        "uncertain": false,
+        "score": 3.27456
+      }
+    },
+    "243": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 40044375,
+        "after": 51789375,
+        "count": 2,
+        "gain": 23490000,
+        "uncertain": false,
+        "score": 7.93162
+      },
+      "boss": {
+        "before": 29.03125,
+        "after": 29.29464,
+        "count": 2,
+        "gain": 0.52679,
+        "uncertain": false,
+        "score": 2.72583
+      },
+      "elite": {
+        "before": 0.03125,
+        "after": 0.30208,
+        "count": 2,
+        "gain": 0.54167,
+        "uncertain": false,
+        "score": 4.36611
+      }
+    },
+    "244": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 41883750,
+        "after": 52278750,
+        "count": 9,
+        "gain": 93555000,
+        "uncertain": false,
+        "score": 31.58974
+      },
+      "underground": {
+        "before": 831.71875,
+        "after": 2421.34375,
+        "count": 1,
+        "gain": 1589.625,
+        "uncertain": false,
+        "score": 45.30769
+      },
+      "boss": {
+        "before": 27.19643,
+        "after": 27.83036,
+        "count": 3,
+        "gain": 1.90179,
+        "uncertain": false,
+        "score": 9.84063
+      },
+      "elite": {
+        "before": 0.29167,
+        "after": 0.88194,
+        "count": 3,
+        "gain": 1.77083,
+        "uncertain": false,
+        "score": 14.27369
+      }
+    },
+    "245": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38458125,
+        "after": 47646562.5,
+        "count": 3,
+        "gain": 27565312.5,
+        "uncertain": false,
+        "score": 9.30769
+      },
+      "underground": {
+        "before": 746.03125,
+        "after": 2661.27083,
+        "count": 1,
+        "gain": 1915.23958,
+        "uncertain": false,
+        "score": 54.5884
+      }
+    },
+    "248": {
+      "rarity": "rare",
+      "factory": {
+        "before": 38002500,
+        "after": 47148750,
+        "count": 3,
+        "gain": 27438750,
+        "uncertain": false,
+        "score": 9.26496
+      },
+      "underground": {
+        "before": 806.27083,
+        "after": 1634.79167,
+        "count": 1,
+        "gain": 828.52083,
+        "uncertain": false,
+        "score": 23.6146
+      },
+      "boss": {
+        "before": 20.34821,
+        "after": 22.67411,
+        "count": 3,
+        "gain": 6.97768,
+        "uncertain": false,
+        "score": 36.10535
+      },
+      "elite": {
+        "before": 0.27641,
+        "after": 0.71949,
+        "count": 28,
+        "gain": 12.40625,
+        "uncertain": false,
+        "score": 100
+      }
+    },
+    "249": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0,
+        "after": 0.33333,
+        "count": 1,
+        "gain": 0.33333,
+        "uncertain": false,
+        "score": 2.68679
+      }
+    },
+    "250": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43635375,
+        "after": 57499875,
+        "count": 15,
+        "gain": 207967500,
+        "uncertain": false,
+        "score": 70.22222
+      },
+      "underground": {
+        "before": 831.71875,
+        "after": 3231.57292,
+        "count": 1,
+        "gain": 2399.85417,
+        "uncertain": false,
+        "score": 68.40094
+      },
+      "boss": {
+        "before": 25.02331,
+        "after": 26.2872,
+        "count": 9,
+        "gain": 11.375,
+        "uncertain": false,
+        "score": 58.85887
+      },
+      "elite": {
+        "before": 0.19206,
+        "after": 0.71745,
+        "count": 16,
+        "gain": 8.40625,
+        "uncertain": false,
+        "score": 67.75819
+      }
+    },
+    "286": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 33361875,
+        "after": 42525000,
+        "count": 2,
+        "gain": 18326250,
+        "uncertain": false,
+        "score": 6.18803
+      },
+      "boss": {
+        "before": 22.22545,
+        "after": 23.66964,
+        "count": 6,
+        "gain": 8.66518,
+        "uncertain": false,
+        "score": 44.83716
+      },
+      "elite": {
+        "before": 0.20833,
+        "after": 0.60417,
+        "count": 1,
+        "gain": 0.39583,
+        "uncertain": false,
+        "score": 3.19057
+      }
+    },
+    "332": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 21.47173,
+        "after": 24.06696,
+        "count": 3,
+        "gain": 7.78571,
+        "uncertain": false,
+        "score": 40.28642
+      }
+    },
+    "354": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 17.85714,
+        "after": 20.64732,
+        "count": 2,
+        "gain": 5.58036,
+        "uncertain": false,
+        "score": 28.87505
+      },
+      "elite": {
+        "before": 0.02083,
+        "after": 0.0625,
+        "count": 1,
+        "gain": 0.04167,
+        "uncertain": true,
+        "score": 0.33588
+      }
+    },
+    "376": {
+      "rarity": "rare",
+      "factory": {
+        "before": 45587812.5,
+        "after": 62445937.5,
+        "count": 2,
+        "gain": 33716250,
+        "uncertain": false,
+        "score": 11.38462
+      },
+      "underground": {
+        "before": 683.08333,
+        "after": 1587.38542,
+        "count": 1,
+        "gain": 904.30208,
+        "uncertain": false,
+        "score": 25.77453
+      },
+      "elite": {
+        "before": 0.01667,
+        "after": 0.66667,
+        "count": 5,
+        "gain": 3.25,
+        "uncertain": false,
+        "score": 26.19647
+      }
+    },
+    "377": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.05208,
+        "after": 0.63542,
+        "count": 1,
+        "gain": 0.58333,
+        "uncertain": false,
+        "score": 4.7019
+      }
+    },
+    "378": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.21667,
+        "after": 0.48542,
+        "count": 5,
+        "gain": 1.34375,
+        "uncertain": false,
+        "score": 10.83123
+      }
+    },
+    "379": {
+      "rarity": "legendary"
+    },
+    "381": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 42233906.25,
+        "after": 52143750,
+        "count": 2,
+        "gain": 19819687.5,
+        "uncertain": false,
+        "score": 6.69231
+      },
+      "boss": {
+        "before": 22.27381,
+        "after": 23.89583,
+        "count": 6,
+        "gain": 9.73214,
+        "uncertain": false,
+        "score": 50.35804
+      },
+      "elite": {
+        "before": 0.01042,
+        "after": 0.27083,
+        "count": 1,
+        "gain": 0.26042,
+        "uncertain": false,
+        "score": 2.0991
+      }
+    },
+    "382": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38186437.5,
+        "after": 54596531.25,
+        "count": 10,
+        "gain": 164100937.5,
+        "uncertain": false,
+        "score": 55.41026
+      },
+      "underground": {
+        "before": 746.03125,
+        "after": 3901.0625,
+        "count": 1,
+        "gain": 3155.03125,
+        "uncertain": false,
+        "score": 89.92509
+      },
+      "boss": {
+        "before": 24.2082,
+        "after": 25.9651,
+        "count": 11,
+        "gain": 19.32589,
+        "uncertain": false,
+        "score": 100
+      },
+      "elite": {
+        "before": 0.18466,
+        "after": 0.65057,
+        "count": 11,
+        "gain": 5.125,
+        "uncertain": false,
+        "score": 41.30982
+      }
+    },
+    "383": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 42951093.75,
+        "after": 51046875,
+        "count": 6,
+        "gain": 48574687.5,
+        "uncertain": false,
+        "score": 16.40171
+      },
+      "underground": {
+        "before": 806.27083,
+        "after": 1736.625,
+        "count": 1,
+        "gain": 930.35417,
+        "uncertain": false,
+        "score": 26.51707
+      },
+      "boss": {
+        "before": 23.84325,
+        "after": 25.26488,
+        "count": 9,
+        "gain": 12.79464,
+        "uncertain": false,
+        "score": 66.20466
+      },
+      "elite": {
+        "before": 0.35833,
+        "after": 0.84792,
+        "count": 5,
+        "gain": 2.44792,
+        "uncertain": false,
+        "score": 19.73135
+      }
+    },
+    "384": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 42621187.5,
+        "after": 55161000,
+        "count": 5,
+        "gain": 62699062.5,
+        "uncertain": false,
+        "score": 21.17094
+      },
+      "boss": {
+        "before": 24.54847,
+        "after": 25.40242,
+        "count": 7,
+        "gain": 5.97768,
+        "uncertain": false,
+        "score": 30.93094
+      },
+      "elite": {
+        "before": 0.23177,
+        "after": 0.52344,
+        "count": 4,
+        "gain": 1.16667,
+        "uncertain": false,
+        "score": 9.40389
+      }
+    },
+    "385": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43765312.5,
+        "after": 55636875,
+        "count": 3,
+        "gain": 35614687.5,
+        "uncertain": false,
+        "score": 12.02564
+      },
+      "elite": {
+        "before": 0.14453,
+        "after": 0.65495,
+        "count": 8,
+        "gain": 4.08333,
+        "uncertain": false,
+        "score": 32.91349
+      }
+    },
+    "407": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 20.6317,
+        "after": 23.91071,
+        "count": 2,
+        "gain": 6.55804,
+        "uncertain": false,
+        "score": 33.93396
+      },
+      "elite": {
+        "before": 0.05208,
+        "after": 0.3625,
+        "count": 5,
+        "gain": 1.55208,
+        "uncertain": false,
+        "score": 12.51047
+      }
+    },
+    "409": {
+      "rarity": "rare",
+      "boss": {
+        "before": 24.30432,
+        "after": 25.74033,
+        "count": 6,
+        "gain": 8.61607,
+        "uncertain": false,
+        "score": 44.58304
+      },
+      "elite": {
+        "before": 0.24414,
+        "after": 0.63021,
+        "count": 16,
+        "gain": 6.17708,
+        "uncertain": false,
+        "score": 49.79007
+      }
+    },
+    "430": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 34602187.5,
+        "after": 42980625,
+        "count": 1,
+        "gain": 8378437.5,
+        "uncertain": false,
+        "score": 2.82906
+      },
+      "boss": {
+        "before": 21.04464,
+        "after": 23.41964,
+        "count": 3,
+        "gain": 7.125,
+        "uncertain": false,
+        "score": 36.86764
+      },
+      "elite": {
+        "before": 0,
+        "after": 0,
+        "count": 1,
+        "gain": 0,
+        "uncertain": true,
+        "score": 0
+      }
+    },
+    "445": {
+      "rarity": "rare",
+      "factory": {
+        "before": 46153125,
+        "after": 60142500,
+        "count": 3,
+        "gain": 41968125,
+        "uncertain": false,
+        "score": 14.17094
+      },
+      "underground": {
+        "before": 746.03125,
+        "after": 1674.35417,
+        "count": 1,
+        "gain": 928.32292,
+        "uncertain": false,
+        "score": 26.45918
+      },
+      "boss": {
+        "before": 23.51414,
+        "after": 24.74033,
+        "count": 6,
+        "gain": 7.35714,
+        "uncertain": false,
+        "score": 38.06883
+      },
+      "elite": {
+        "before": 0.1901,
+        "after": 0.38542,
+        "count": 28,
+        "gain": 5.46875,
+        "uncertain": false,
+        "score": 44.0806
+      }
+    },
+    "462": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 39006562.5,
+        "after": 47047500,
+        "count": 3,
+        "gain": 24122812.5,
+        "uncertain": false,
+        "score": 8.1453
+      },
+      "boss": {
+        "before": 29.03125,
+        "after": 29.34375,
+        "count": 2,
+        "gain": 0.625,
+        "uncertain": false,
+        "score": 3.234
+      },
+      "elite": {
+        "before": 0.02778,
+        "after": 0.44792,
+        "count": 6,
+        "gain": 2.52083,
+        "uncertain": false,
+        "score": 20.31903
+      }
+    },
+    "464": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 49460625,
+        "after": 55383750,
+        "count": 1,
+        "gain": 5923125,
+        "uncertain": false,
+        "score": 2
+      },
+      "boss": {
+        "before": 23.04082,
+        "after": 24.40625,
+        "count": 7,
+        "gain": 9.55804,
+        "uncertain": false,
+        "score": 49.45718
+      },
+      "elite": {
+        "before": 0.33093,
+        "after": 0.71955,
+        "count": 13,
+        "gain": 5.05208,
+        "uncertain": false,
+        "score": 40.72206
+      }
+    },
+    "465": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 39310312.5,
+        "after": 45157500,
+        "count": 2,
+        "gain": 11694375,
+        "uncertain": false,
+        "score": 3.94872
+      },
+      "boss": {
+        "before": 21.84375,
+        "after": 23.86786,
+        "count": 5,
+        "gain": 10.12054,
+        "uncertain": false,
+        "score": 52.36778
+      },
+      "elite": {
+        "before": 0.28646,
+        "after": 0.83854,
+        "count": 2,
+        "gain": 1.10417,
+        "uncertain": false,
+        "score": 8.90011
+      }
+    },
+    "480": {
+      "rarity": "legendary"
+    },
+    "481": {
+      "rarity": "legendary"
+    },
+    "482": {
+      "rarity": "legendary"
+    },
+    "483": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43388156.25,
+        "after": 58195968.75,
+        "count": 20,
+        "gain": 296156250,
+        "uncertain": false,
+        "score": 100
+      },
+      "underground": {
+        "before": 674.5,
+        "after": 2817.52083,
+        "count": 1,
+        "gain": 2143.02083,
+        "uncertain": false,
+        "score": 61.08065
+      },
+      "boss": {
+        "before": 26.15179,
+        "after": 27.38393,
+        "count": 1,
+        "gain": 1.23214,
+        "uncertain": false,
+        "score": 6.37559
+      },
+      "elite": {
+        "before": 0.49439,
+        "after": 0.82372,
+        "count": 13,
+        "gain": 4.28125,
+        "uncertain": false,
+        "score": 34.50882
+      }
+    },
+    "484": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38993906.25,
+        "after": 51516000,
+        "count": 10,
+        "gain": 125220937.5,
+        "uncertain": false,
+        "score": 42.28205
+      },
+      "underground": {
+        "before": 751.1875,
+        "after": 2659.27083,
+        "count": 1,
+        "gain": 1908.08333,
+        "uncertain": false,
+        "score": 54.38443
+      },
+      "boss": {
+        "before": 24.22123,
+        "after": 25.78571,
+        "count": 9,
+        "gain": 14.08036,
+        "uncertain": false,
+        "score": 72.8575
+      },
+      "elite": {
+        "before": 0.11875,
+        "after": 0.63542,
+        "count": 5,
+        "gain": 2.58333,
+        "uncertain": false,
+        "score": 20.82281
+      }
+    },
+    "485": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 46149750,
+        "after": 62906625,
+        "count": 10,
+        "gain": 167568750,
+        "uncertain": false,
+        "score": 56.5812
+      },
+      "underground": {
+        "before": 806.27083,
+        "after": 1944.875,
+        "count": 1,
+        "gain": 1138.60417,
+        "uncertain": false,
+        "score": 32.45264
+      },
+      "boss": {
+        "before": 26.71429,
+        "after": 27.3125,
+        "count": 2,
+        "gain": 1.19643,
+        "uncertain": false,
+        "score": 6.19081
+      },
+      "elite": {
+        "before": 0.20833,
+        "after": 0.73438,
+        "count": 6,
+        "gain": 3.15625,
+        "uncertain": false,
+        "score": 25.44081
+      }
+    },
+    "486": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 37943437.5,
+        "after": 49612500,
+        "count": 2,
+        "gain": 23338125,
+        "uncertain": false,
+        "score": 7.88034
+      },
+      "underground": {
+        "before": 658.48958,
+        "after": 2032.27083,
+        "count": 1,
+        "gain": 1373.78125,
+        "uncertain": false,
+        "score": 39.15568
+      },
+      "boss": {
+        "before": 21.73363,
+        "after": 22.75595,
+        "count": 3,
+        "gain": 3.06696,
+        "uncertain": false,
+        "score": 15.8697
+      },
+      "elite": {
+        "before": 0.34896,
+        "after": 0.53125,
+        "count": 2,
+        "gain": 0.36458,
+        "uncertain": false,
+        "score": 2.93868
+      }
+    },
+    "487": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.64583,
+        "after": 0.72656,
+        "count": 4,
+        "gain": 0.32292,
+        "uncertain": false,
+        "score": 2.60288
+      }
+    },
+    "491": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.5,
+        "after": 0.76823,
+        "count": 4,
+        "gain": 1.07292,
+        "uncertain": false,
+        "score": 8.64822
+      }
+    },
+    "492": {
+      "rarity": "legendary"
+    },
+    "494": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 48296250,
+        "after": 58758750,
+        "count": 3,
+        "gain": 31387500,
+        "uncertain": false,
+        "score": 10.59829
+      },
+      "underground": {
+        "before": 653.63542,
+        "after": 1499.04167,
+        "count": 1,
+        "gain": 845.40625,
+        "uncertain": false,
+        "score": 24.09587
+      },
+      "boss": {
+        "before": 27.19643,
+        "after": 27.5119,
+        "count": 3,
+        "gain": 0.94643,
+        "uncertain": false,
+        "score": 4.89721
+      },
+      "elite": {
+        "before": 0.30903,
+        "after": 0.49306,
+        "count": 6,
+        "gain": 1.10417,
+        "uncertain": false,
+        "score": 8.90011
+      }
+    },
+    "521": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 25.21317,
+        "after": 26.88058,
+        "count": 4,
+        "gain": 6.66964,
+        "uncertain": false,
+        "score": 34.51142
+      },
+      "elite": {
+        "before": 0.79167,
+        "after": 0.92708,
+        "count": 1,
+        "gain": 0.13542,
+        "uncertain": false,
+        "score": 1.09155
+      }
+    },
+    "530": {
+      "rarity": "rare",
+      "factory": {
+        "before": 45672187.5,
+        "after": 58050000,
+        "count": 3,
+        "gain": 37133437.5,
+        "uncertain": false,
+        "score": 12.53846
+      },
+      "boss": {
+        "before": 23.49777,
+        "after": 24.70313,
+        "count": 4,
+        "gain": 4.82143,
+        "uncertain": false,
+        "score": 24.94804
+      },
+      "elite": {
+        "before": 0.60417,
+        "after": 0.79792,
+        "count": 5,
+        "gain": 0.96875,
+        "uncertain": false,
+        "score": 7.80856
+      }
+    },
+    "534": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 22.92921,
+        "after": 24.28189,
+        "count": 7,
+        "gain": 9.46875,
+        "uncertain": false,
+        "score": 48.99516
+      },
+      "elite": {
+        "before": 0.48307,
+        "after": 0.80208,
+        "count": 8,
+        "gain": 2.55208,
+        "uncertain": false,
+        "score": 20.57092
+      }
+    },
+    "589": {
+      "rarity": "uncommon",
+      "underground": {
+        "before": 686.10417,
+        "after": 1090.38542,
+        "count": 1,
+        "gain": 404.28125,
+        "uncertain": false,
+        "score": 11.52287
+      },
+      "boss": {
+        "before": 17.85714,
+        "after": 20.70313,
+        "count": 2,
+        "gain": 5.69196,
+        "uncertain": false,
+        "score": 29.45251
+      },
+      "elite": {
+        "before": 0.28064,
+        "after": 0.67341,
+        "count": 17,
+        "gain": 6.67708,
+        "uncertain": false,
+        "score": 53.82029
+      }
+    },
+    "604": {
+      "rarity": "rare",
+      "boss": {
+        "before": 29.03125,
+        "after": 29.25893,
+        "count": 2,
+        "gain": 0.45536,
+        "uncertain": false,
+        "score": 2.35622
+      },
+      "elite": {
+        "before": 0,
+        "after": 0,
+        "count": 1,
+        "gain": 0,
+        "uncertain": true,
+        "score": 0
+      }
+    },
+    "616": {
+      "rarity": "common"
+    },
+    "620": {
+      "rarity": "rare",
+      "factory": {
+        "before": 39892500,
+        "after": 45967500,
+        "count": 1,
+        "gain": 6075000,
+        "uncertain": false,
+        "score": 2.05128
+      },
+      "boss": {
+        "before": 22.5067,
+        "after": 24.21652,
+        "count": 4,
+        "gain": 6.83929,
+        "uncertain": false,
+        "score": 35.38926
+      }
+    },
+    "623": {
+      "rarity": "uncommon",
+      "boss": {
+        "before": 21.43899,
+        "after": 23.08557,
+        "count": 6,
+        "gain": 9.87946,
+        "uncertain": false,
+        "score": 51.12034
+      },
+      "elite": {
+        "before": 0.35532,
+        "after": 0.59954,
+        "count": 9,
+        "gain": 2.19792,
+        "uncertain": false,
+        "score": 17.71623
+      }
+    },
+    "625": {
+      "rarity": "uncommon",
+      "elite": {
+        "before": 0.37292,
+        "after": 0.63438,
+        "count": 10,
+        "gain": 2.61458,
+        "uncertain": false,
+        "score": 21.0747
+      }
+    },
+    "637": {
+      "rarity": "rare",
+      "boss": {
+        "before": 23.24554,
+        "after": 25.28571,
+        "count": 1,
+        "gain": 2.04018,
+        "uncertain": false,
+        "score": 10.55672
+      },
+      "elite": {
+        "before": 0.5119,
+        "after": 0.72619,
+        "count": 7,
+        "gain": 1.5,
+        "uncertain": false,
+        "score": 12.09068
+      }
+    },
+    "638": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.14063,
+        "after": 0.47917,
+        "count": 2,
+        "gain": 0.67708,
+        "uncertain": false,
+        "score": 5.45757
+      }
+    },
+    "639": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 39892500,
+        "after": 55991250,
+        "count": 1,
+        "gain": 16098750,
+        "uncertain": false,
+        "score": 5.4359
+      },
+      "boss": {
+        "before": 23.02083,
+        "after": 24.60789,
+        "count": 6,
+        "gain": 9.52232,
+        "uncertain": false,
+        "score": 49.27235
+      },
+      "elite": {
+        "before": 0.45139,
+        "after": 0.77431,
+        "count": 3,
+        "gain": 0.96875,
+        "uncertain": false,
+        "score": 7.80856
+      }
+    },
+    "640": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.01042,
+        "after": 0.15625,
+        "count": 1,
+        "gain": 0.14583,
+        "uncertain": false,
+        "score": 1.17546
+      }
+    },
+    "641": {
+      "rarity": "legendary"
+    },
+    "642": {
+      "rarity": "legendary"
+    },
+    "643": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 42385781.25,
+        "after": 56067187.5,
+        "count": 10,
+        "gain": 136814062.5,
+        "uncertain": false,
+        "score": 46.19658
+      },
+      "underground": {
+        "before": 653.63542,
+        "after": 2698.44792,
+        "count": 1,
+        "gain": 2044.8125,
+        "uncertain": false,
+        "score": 58.2815
+      },
+      "boss": {
+        "before": 25.78125,
+        "after": 26.76488,
+        "count": 3,
+        "gain": 2.95089,
+        "uncertain": false,
+        "score": 15.2691
+      },
+      "elite": {
+        "before": 0.07986,
+        "after": 0.58507,
+        "count": 6,
+        "gain": 3.03125,
+        "uncertain": false,
+        "score": 24.43325
+      }
+    },
+    "644": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 41478750,
+        "after": 59028750,
+        "count": 3,
+        "gain": 52650000,
+        "uncertain": false,
+        "score": 17.77778
+      },
+      "underground": {
+        "before": 683.08333,
+        "after": 2209.55208,
+        "count": 1,
+        "gain": 1526.46875,
+        "uncertain": false,
+        "score": 43.5076
+      },
+      "boss": {
+        "before": 24.25335,
+        "after": 26.16406,
+        "count": 4,
+        "gain": 7.64286,
+        "uncertain": false,
+        "score": 39.54726
+      },
+      "elite": {
+        "before": 0.17388,
+        "after": 0.64103,
+        "count": 13,
+        "gain": 6.07292,
+        "uncertain": false,
+        "score": 48.95049
+      }
+    },
+    "645": {
+      "rarity": "legendary"
+    },
+    "646": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.13411,
+        "after": 0.50781,
+        "count": 8,
+        "gain": 2.98958,
+        "uncertain": false,
+        "score": 24.09737
+      }
+    },
+    "647": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 42025078.125,
+        "after": 52460156.25,
+        "count": 4,
+        "gain": 41740312.5,
+        "uncertain": false,
+        "score": 14.09402
+      },
+      "underground": {
+        "before": 751.1875,
+        "after": 1776.875,
+        "count": 1,
+        "gain": 1025.6875,
+        "uncertain": false,
+        "score": 29.23427
+      },
+      "boss": {
+        "before": 24.01205,
+        "after": 25.81696,
+        "count": 10,
+        "gain": 18.04911,
+        "uncertain": false,
+        "score": 93.39342
+      },
+      "elite": {
+        "before": 0.39844,
+        "after": 0.79167,
+        "count": 4,
+        "gain": 1.57292,
+        "uncertain": false,
+        "score": 12.67845
+      }
+    },
+    "648": {
+      "rarity": "legendary"
+    },
+    "649": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.14236,
+        "after": 0.52778,
+        "count": 3,
+        "gain": 1.15625,
+        "uncertain": false,
+        "score": 9.3199
+      }
+    },
+    "697": {
+      "rarity": "rare",
+      "underground": {
+        "before": 722.02083,
+        "after": 2105.60417,
+        "count": 1,
+        "gain": 1383.58333,
+        "uncertain": false,
+        "score": 39.43506
+      },
+      "boss": {
+        "before": 25.30804,
+        "after": 26.97768,
+        "count": 2,
+        "gain": 3.33929,
+        "uncertain": false,
+        "score": 17.27884
+      },
+      "elite": {
+        "before": 0.2662,
+        "after": 0.77315,
+        "count": 9,
+        "gain": 4.5625,
+        "uncertain": false,
+        "score": 36.77582
+      }
+    },
+    "716": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38626875,
+        "after": 45663750,
+        "count": 4,
+        "gain": 28147500,
+        "uncertain": false,
+        "score": 9.50427
+      },
+      "elite": {
+        "before": 0.48177,
+        "after": 0.60156,
+        "count": 4,
+        "gain": 0.47917,
+        "uncertain": false,
+        "score": 3.86233
+      }
+    },
+    "717": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 41449218.75,
+        "after": 50713593.75,
+        "count": 4,
+        "gain": 37057500,
+        "uncertain": false,
+        "score": 12.51282
+      },
+      "underground": {
+        "before": 658.48958,
+        "after": 1201.08333,
+        "count": 1,
+        "gain": 542.59375,
+        "uncertain": false,
+        "score": 15.46507
+      },
+      "boss": {
+        "before": 24.20625,
+        "after": 25.03482,
+        "count": 10,
+        "gain": 8.28571,
+        "uncertain": false,
+        "score": 42.87363
+      },
+      "elite": {
+        "before": 0.64844,
+        "after": 0.74913,
+        "count": 12,
+        "gain": 1.20833,
+        "uncertain": false,
+        "score": 9.73969
+      }
+    },
+    "720": {
+      "rarity": "legendary",
+      "elite": {
+        "before": 0.75208,
+        "after": 0.85625,
+        "count": 5,
+        "gain": 0.52083,
+        "uncertain": false,
+        "score": 4.19813
+      }
+    },
+    "721": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 43824375,
+        "after": 56092500,
+        "count": 3,
+        "gain": 36804375,
+        "uncertain": false,
+        "score": 12.42735
+      },
+      "underground": {
+        "before": 683.08333,
+        "after": 1678.52083,
+        "count": 1,
+        "gain": 995.4375,
+        "uncertain": false,
+        "score": 28.37208
+      },
+      "boss": {
+        "before": 24.62054,
+        "after": 26.07738,
+        "count": 3,
+        "gain": 4.37054,
+        "uncertain": false,
+        "score": 22.61495
+      },
+      "elite": {
+        "before": 0.5,
+        "after": 0.89583,
+        "count": 2,
+        "gain": 0.79167,
+        "uncertain": false,
+        "score": 6.38122
+      }
+    },
+    "38601": {
+      "rarity": "legendary",
+      "boss": {
+        "before": 23.18973,
+        "after": 25.13616,
+        "count": 4,
+        "gain": 7.78571,
+        "uncertain": false,
+        "score": 40.28642
+      }
+    },
+    "47902": {
+      "rarity": "rare",
+      "boss": {
+        "before": 29.03125,
+        "after": 29.28571,
+        "count": 2,
+        "gain": 0.50893,
+        "uncertain": false,
+        "score": 2.63341
+      },
+      "elite": {
+        "before": 0.36458,
+        "after": 0.63021,
+        "count": 2,
+        "gain": 0.53125,
+        "uncertain": false,
+        "score": 4.28212
+      }
+    },
+    "48701": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38145937.5,
+        "after": 42930000,
+        "count": 1,
+        "gain": 4784062.5,
+        "uncertain": false,
+        "score": 1.61538
+      },
+      "underground": {
+        "before": 658.48958,
+        "after": 1873.42708,
+        "count": 1,
+        "gain": 1214.9375,
+        "uncertain": false,
+        "score": 34.6283
+      },
+      "boss": {
+        "before": 22.25446,
+        "after": 23.36607,
+        "count": 4,
+        "gain": 4.44643,
+        "uncertain": false,
+        "score": 23.00763
+      }
+    },
+    "49201": {
+      "rarity": "legendary",
+      "boss": {
+        "before": 21.84375,
+        "after": 23.94464,
+        "count": 5,
+        "gain": 10.50446,
+        "uncertain": false,
+        "score": 54.35434
+      },
+      "elite": {
+        "before": 0.27083,
+        "after": 0.4375,
+        "count": 1,
+        "gain": 0.16667,
+        "uncertain": false,
+        "score": 1.34344
+      }
+    },
+    "55501": {
+      "rarity": "uncommon",
+      "factory": {
+        "before": 42474375,
+        "after": 56598750,
+        "count": 1,
+        "gain": 14124375,
+        "uncertain": false,
+        "score": 4.76923
+      },
+      "underground": {
+        "before": 686.10417,
+        "after": 2025.09375,
+        "count": 1,
+        "gain": 1338.98958,
+        "uncertain": false,
+        "score": 38.16405
+      },
+      "boss": {
+        "before": 26.15179,
+        "after": 27.65179,
+        "count": 1,
+        "gain": 1.5,
+        "uncertain": false,
+        "score": 7.76161
+      },
+      "elite": {
+        "before": 0.30642,
+        "after": 0.68056,
+        "count": 12,
+        "gain": 4.48958,
+        "uncertain": false,
+        "score": 36.18805
+      }
+    },
+    "64201": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 40044375,
+        "after": 52801875,
+        "count": 2,
+        "gain": 25515000,
+        "uncertain": false,
+        "score": 8.61538
+      },
+      "boss": {
+        "before": 25.48512,
+        "after": 27.22024,
+        "count": 3,
+        "gain": 5.20536,
+        "uncertain": false,
+        "score": 26.93465
+      }
+    },
+    "64501": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 46904062.5,
+        "after": 58623750,
+        "count": 2,
+        "gain": 23439375,
+        "uncertain": false,
+        "score": 7.91453
+      },
+      "boss": {
+        "before": 24.22119,
+        "after": 25.50771,
+        "count": 11,
+        "gain": 14.15179,
+        "uncertain": false,
+        "score": 73.22711
+      },
+      "elite": {
+        "before": 0.18229,
+        "after": 0.78125,
+        "count": 2,
+        "gain": 1.19792,
+        "uncertain": false,
+        "score": 9.65578
+      }
+    },
+    "64601": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 41368218.75,
+        "after": 58274437.5,
+        "count": 10,
+        "gain": 169062187.5,
+        "uncertain": false,
+        "score": 57.08547
+      },
+      "underground": {
+        "before": 674.5,
+        "after": 2851.66667,
+        "count": 1,
+        "gain": 2177.16667,
+        "uncertain": false,
+        "score": 62.05387
+      },
+      "boss": {
+        "before": 23.04018,
+        "after": 24.14796,
+        "count": 7,
+        "gain": 7.75446,
+        "uncertain": false,
+        "score": 40.12472
+      },
+      "elite": {
+        "before": 0.30013,
+        "after": 0.74544,
+        "count": 16,
+        "gain": 7.125,
+        "uncertain": false,
+        "score": 57.43073
+      }
+    },
+    "64602": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 39892500,
+        "after": 55738125,
+        "count": 1,
+        "gain": 15845625,
+        "uncertain": false,
+        "score": 5.35043
+      },
+      "underground": {
+        "before": 722.02083,
+        "after": 4218.375,
+        "count": 1,
+        "gain": 3496.35417,
+        "uncertain": false,
+        "score": 99.65352
+      },
+      "boss": {
+        "before": 23.93036,
+        "after": 25.53661,
+        "count": 5,
+        "gain": 8.03125,
+        "uncertain": false,
+        "score": 41.55695
+      },
+      "elite": {
+        "before": 0.35938,
+        "after": 0.86198,
+        "count": 16,
+        "gain": 8.04167,
+        "uncertain": false,
+        "score": 64.81951
+      }
+    },
+    "64801": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 39892500,
+        "after": 49005000,
+        "count": 1,
+        "gain": 9112500,
+        "uncertain": false,
+        "score": 3.07692
+      },
+      "boss": {
+        "before": 22.22545,
+        "after": 23.63393,
+        "count": 6,
+        "gain": 8.45089,
+        "uncertain": false,
+        "score": 43.72834
+      },
+      "elite": {
+        "before": 0.63021,
+        "after": 0.90625,
+        "count": 2,
+        "gain": 0.55208,
+        "uncertain": false,
+        "score": 4.45002
+      }
+    },
+    "71501": {
+      "rarity": "supreme",
+      "factory": {
+        "before": 42368906.25,
+        "after": 56877187.5,
+        "count": 6,
+        "gain": 87049687.5,
+        "uncertain": false,
+        "score": 29.39316
+      },
+      "underground": {
+        "before": 686.10417,
+        "after": 2904.69792,
+        "count": 1,
+        "gain": 2218.59375,
+        "uncertain": false,
+        "score": 63.23463
+      },
+      "boss": {
+        "before": 22.22545,
+        "after": 24.03199,
+        "count": 6,
+        "gain": 10.83929,
+        "uncertain": false,
+        "score": 56.08689
+      }
+    },
+    "71502": {
+      "rarity": "supreme",
+      "boss": {
+        "before": 22.95446,
+        "after": 24.84375,
+        "count": 5,
+        "gain": 9.44643,
+        "uncertain": false,
+        "score": 48.87966
+      }
+    },
+    "72001": {
+      "rarity": "legendary",
+      "factory": {
+        "before": 38145937.5,
+        "after": 47233125,
+        "count": 1,
+        "gain": 9087187.5,
+        "uncertain": false,
+        "score": 3.06838
+      },
+      "boss": {
+        "before": 21.79762,
+        "after": 23.72569,
+        "count": 9,
+        "gain": 17.35268,
+        "uncertain": false,
+        "score": 89.78981
+      },
+      "elite": {
+        "before": 0.67708,
+        "after": 0.84635,
+        "count": 4,
+        "gain": 0.67708,
+        "uncertain": false,
+        "score": 5.45757
+      }
+    },
+    "73821": {
+      "rarity": "supreme",
+      "factory": {
+        "before": 43200000,
+        "after": 56598750,
+        "count": 3,
+        "gain": 40196250,
+        "uncertain": false,
+        "score": 13.57265
+      },
+      "underground": {
+        "before": 751.1875,
+        "after": 4259.69792,
+        "count": 1,
+        "gain": 3508.51042,
+        "uncertain": false,
+        "score": 100
+      },
+      "boss": {
+        "before": 24.67913,
+        "after": 26.89397,
+        "count": 8,
+        "gain": 17.71875,
+        "uncertain": false,
+        "score": 91.68401
+      }
+    },
+    "73831": {
+      "rarity": "supreme",
+      "factory": {
+        "before": 44755664.0625,
+        "after": 63407812.5,
+        "count": 8,
+        "gain": 149217187.5,
+        "uncertain": false,
+        "score": 50.38462
+      },
+      "underground": {
+        "before": 831.71875,
+        "after": 2365.98958,
+        "count": 1,
+        "gain": 1534.27083,
+        "uncertain": false,
+        "score": 43.72998
+      },
+      "boss": {
+        "before": 23.49777,
+        "after": 25.11272,
+        "count": 4,
+        "gain": 6.45982,
+        "uncertain": false,
+        "score": 33.42573
+      }
+    },
+    "73841": {
+      "rarity": "supreme",
+      "factory": {
+        "before": 41744531.25,
+        "after": 55738125,
+        "count": 6,
+        "gain": 83961562.5,
+        "uncertain": false,
+        "score": 28.35043
+      },
+      "underground": {
+        "before": 722.02083,
+        "after": 2444.71875,
+        "count": 1,
+        "gain": 1722.69792,
+        "uncertain": false,
+        "score": 49.10055
+      },
+      "boss": {
+        "before": 25.68638,
+        "after": 26.79241,
+        "count": 4,
+        "gain": 4.42411,
+        "uncertain": false,
+        "score": 22.89214
+      }
+    }
+  }
+}
