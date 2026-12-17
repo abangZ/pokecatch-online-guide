@@ -14,10 +14,8 @@ import meta from '../../data/meta.json';
 const { isEn, t, tf, pokeName, typeName, localePath } = useLocale();
 type Member = typeof data.members[number];
 type Form = Member['forms'][number];
-type Activity = Form['modes'][number];
 type Filter = 'all' | 'endgame' | 'prerequisites';
 const pool = ref<Filter>('all');
-const activity = ref<Activity | 'any' | 'elite'>('any');
 const rarity = ref<RarityKey | 'any'>('any');
 const sort = ref<SortKey>('overall');
 const weights = ref({ ...defaultWeights });
@@ -123,14 +121,10 @@ const pools = computed(() => [
 ] as const);
 function selectPool(next: Filter) {
   pool.value = next;
-  if (next === 'prerequisites') {
-    if (activity.value !== 'elite') activity.value = 'any';
-    if (sort.value !== 'elite') sort.value = 'overall';
-  }
+  if (next === 'prerequisites' && sort.value !== 'elite') sort.value = 'overall';
 }
 function reset() {
   selectPool('all');
-  activity.value = 'any';
   rarity.value = 'any';
   sort.value = 'overall';
   query.value = '';
@@ -148,9 +142,6 @@ const sections = computed(() => {
     if (pool.value === 'prerequisites' && member.role === 'endgame') return false;
     if (rarity.value !== 'any' && member.priority.rarity !== rarity.value) return false;
     if (sort.value !== 'overall' && !member.priority[sort.value]) return false;
-    if (activity.value === 'elite') {
-      if (!member.forms.some(form => form.elite.length)) return false;
-    } else if (activity.value !== 'any' && !member.modes.includes(activity.value)) return false;
     return id === null ? member.text.includes(search) : member.key === id || member.forms.some(form => form.id === id);
   }).map(member => ({ ...member, score: priorityScore(member.priority, sort.value, weights.value) }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
@@ -168,29 +159,22 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
           {{ item.label }} <span>{{ item.count }}</span>
         </button>
       </div>
-      <select v-model="activity" class="pc-select" :aria-label="t('筛选玩法', 'Filter by mode')">
-        <option value="any">{{ t('全部玩法', 'All modes') }}</option>
-        <option value="elite">{{ t('作战 · 精英挑战', 'Elite battles') }}</option>
-        <template v-if="pool !== 'prerequisites'">
-          <option v-for="(label, key) in activities" :key="key" :value="key">{{ localize(label) }}</option>
+      <select v-model="sort" class="pc-select sort" :aria-label="t('按玩法筛选和排序', 'Filter and rank by mode')">
+        <option value="overall">{{ t('综合评分 ↓', 'Overall score ↓') }}</option>
+        <template v-for="mode in scoreModes" :key="mode">
+          <option v-if="pool !== 'prerequisites' || mode === 'elite'" :value="mode">{{ localize(labels[mode]) }} ↓</option>
         </template>
       </select>
       <select v-model="rarity" class="pc-select" :aria-label="t('筛选稀有度', 'Filter by rarity')">
         <option value="any">{{ t('全部稀有度', 'All rarities') }}</option>
         <option v-for="key in availableRarities" :key="key" :value="key">{{ rarityLabel(key, isEn) }}</option>
       </select>
-      <select v-model="sort" class="pc-select sort" :aria-label="t('优先级排序', 'Sort by priority')">
-        <option value="overall">{{ t('综合评分 ↓', 'Overall score ↓') }}</option>
-        <template v-for="mode in scoreModes" :key="mode">
-          <option v-if="pool !== 'prerequisites' || mode === 'elite'" :value="mode">{{ localize(labels[mode]) }} ↓</option>
-        </template>
-      </select>
       <input v-model="query" type="search" class="pc-input" :placeholder="t('搜索名称或编号', 'Name or ID')"
         :aria-label="t('搜索名称或编号', 'Search name or ID')" />
     </div>
     <div class="scope">
       <span role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
-      <button v-if="query || activity !== 'any' || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
+      <button v-if="query || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
         {{ t('重置筛选', 'Reset filters') }}
       </button>
       <details class="rules scoring">
@@ -203,7 +187,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               :aria-label="localize(labels[mode])" />
           </label>
         </div>
-        <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复等权', 'Equal weights') }}</button>
+        <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复默认权重', 'Restore default weights') }}</button>
         <div class="explanation">
           <p>{{ t('同一推荐阵容、站位和随机种子下，仅将目标从满级非异色 R0 无口味练到 R5，较高的攻击项加成 20%（同值取特攻）。假定已有出战形态，不计获取和培养成本。',
             'Same lineup, order and seeds. Only the target changes, from non-Shiny Lv. 100 R0 without Taste to R5 with +20% to its stronger attack (SpA on ties). Assumes forms are available and excludes costs.') }}</p>
@@ -231,7 +215,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
     </div>
     <div v-if="!sumWeights && sort === 'overall'" role="alert" class="weight-warning">
       {{ t('请至少为一种玩法设置权重。', 'Assign weight to at least one mode.') }}
-      <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复等权', 'Equal weights') }}</button>
+      <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复默认权重', 'Restore default weights') }}</button>
     </div>
     <div v-if="!total" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
     <section v-for="group in sections" :key="group.title" :aria-label="group.title">
@@ -256,7 +240,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
                     :style="{ backgroundColor: types[type].color, color: getTypeTextColor(type) }">{{ typeName(type) }}</span>
                 </span>
                 <span v-if="m.role === 'endgame'" class="modes">
-                  <span v-for="mode in form.modes" :key="mode" :class="{ selected: activity === mode }" :title="localize(activities[mode])">
+                  <span v-for="mode in form.modes" :key="mode" :class="{ selected: sort === mode }" :title="localize(activities[mode])">
                     {{ localize(shortNames[mode]) }}
                   </span>
                 </span>

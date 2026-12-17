@@ -13,7 +13,7 @@ export interface Measurement {
   score: number;
 }
 export type Priority = { rarity: RarityKey } & Partial<Record<ScoreMode, Measurement>>;
-export const defaultWeights: Weights = { underground: 25, boss: 25, factory: 25, elite: 25 };
+export const defaultWeights: Weights = { underground: 35, boss: 20, factory: 10, elite: 35 };
 
 export function priorityScore(row: Priority, sort: SortKey, weights: Weights): number | null {
   if (sort !== 'overall') return row[sort]?.score ?? null;
