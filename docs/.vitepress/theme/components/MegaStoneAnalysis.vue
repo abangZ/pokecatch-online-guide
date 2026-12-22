@@ -23,10 +23,15 @@ const channels={
   spot:['带队拾取','Team pickup'],geode:['至尊晶洞','Supreme Geodes'],
   milestone:['达成条件','Milestones'],casino:['推币机','Coin Pusher'],story:['主线剧情','Story']
 };
-const units={
-  wild:['有效击败','eligible defeats'],chapter_raid:['同色胜场','matching wins'],
-  spot:['有效判定','checks'],geode:['开启晶洞','geodes opened']
-};
+function remaining({attempts:n,source}) {
+  if(n==null)return t('需重新同步','Sync again');
+  switch(source.channel){
+    case 'wild': return tf('还需 {n} 次有效击败','{n} more eligible defeats',{n});
+    case 'chapter_raid': return tf('再战胜首领 {n} 次','{n} more boss wins',{n});
+    case 'spot': return tf('还需 {n} 次有效判定','{n} more checks',{n});
+    case 'geode': return tf('再开 {n} 个至尊晶洞','Open {n} more Supreme Geodes',{n});
+  }
+}
 const color=ref('all'),method=ref('all'),query=ref(''),missingOnly=ref(true);
 const rows=computed(()=>{
   const q=query.value.toLowerCase().trim().replace(/^#/,'');
@@ -38,9 +43,8 @@ const rows=computed(()=>{
     [stone.stoneZh,stone.stoneEn,stone.nameZh,stone.nameEn,stone.megaId,stone.baseId]
       .some(x=>String(x).toLowerCase().includes(q)))
     .sort((a,b)=>order.indexOf(a.source.channel)-order.indexOf(b.source.channel) ||
-      (a.cost?.expected??a.fixed??Infinity)-(b.cost?.expected??b.fixed??Infinity));
+      (a.attempts??a.fixed??Infinity)-(b.attempts??b.fixed??Infinity));
 });
-const percent=x=>Number((x*100).toFixed(3))+'%';
 function place({stone,source,raid}){
   if(raid)return 'Ch.'+raid.chapter+' '+t(raid.placeZh,raid.placeEn)+' · '+t(raid.weatherZh,raid.weatherEn);
   if(source.channel==='wild')return stone.wildLocations.map(p=>t(p.zh,p.en)).join(' / ');
@@ -88,6 +92,7 @@ function goal({source,left,rank,coins,fixed}){
         <a :href="withBase(localePath('/tools/box'))">{{ t('更新 Box','Update Box') }} →</a>
       </div>
       <p v-if="box.mega.kalos===false">{{ t('尚未通关卡洛斯联盟，剧情以外的来源需通关后开放。','Clear the Kalos League to unlock non-story sources.') }}</p>
+      <p v-if="all.some(r=>r.attempts===null)" class="sync">{{ t('这份 Box 缺少精确次数。请重新导入游戏存档，或使用新版书签、助手 1.0.17 及以上重新同步。','Exact counts are missing. Import a fresh game save or sync again with the latest bookmark or helper 1.0.17 or later.') }}</p>
       <div class="filters">
         <input class="pc-input" type="search" v-model="query" :aria-label="t('搜索超级石','Search stones')" :placeholder="t('名称、编号或石名','Name, number or stone')" />
         <select class="pc-input pc-select" v-model="color" :aria-label="t('石头颜色','Stone color')">
@@ -105,17 +110,17 @@ function goal({source,left,rank,coins,fixed}){
         <b aria-live="polite">{{ tf('共 {n} 颗','{n} stones',{n:rows.length}) }}</b>
         <details>
           <summary>{{ t('剩余次数怎么算？','How are attempts counted?') }}</summary>
-          <p>{{ t('同来源按平均剩余次数排序。按存档的连续未出次数计算，平均值是估算，最多次数按每次都满足条件计算。共用计数的目标不能直接相加。8 种直接捕获的传说形态不需要石头。',
-            'Sorted by remaining average within each source. Estimates use saved misses. Maximums count eligible attempts only. Do not add targets sharing a counter. The eight direct catches require no stones.') }}</p>
-          <p>{{ t('野外只计符合条件的击败。喷火龙 X/Y 共用一次判定，晶洞三种石共用一次判定。两色都缺时先出普通的概率为 90%，出石后重置。团体战按缺少颜色的同色胜场计，未持有普通石时异色首领概率为 10%。拾取点每次判定至少间隔 15 场战斗，出现后需先拾取。',
-            'Wild rolls require eligible defeats. Charizard X/Y share rolls, as do the three geode stones. With both colors missing, normal drops first 90% of the time. Drops reset pity. Raids count matching wins only. Shiny bosses have a 10% chance before owning normal. Pickup checks require at least 15 battles between checks. Collect pending items first.') }}</p>
+          <p>{{ t('按存档时的固定序列计算。同一来源按剩余次数排序，每行都从这份存档开始数，不能相加。喷火龙 X/Y 共用一次判定，三种晶洞石也共用判定。进度变化后请重新同步。',
+            'Counts follow the fixed sequence at export and are sorted within each source. Each row starts at the same snapshot. Do not add them together. Charizard X/Y share rolls, as do the three geode stones. Sync again after making progress.') }}</p>
+          <p>{{ t('野外只计符合条件的击败。章节团体战计算该首领的全部胜场，包含另一种颜色。拾取点只计有效判定，两次至少间隔 15 场战斗，出现后需先拾取。8 种直接捕获的传说形态无需超级石。',
+            'Only eligible wild defeats count. Chapter raids count all wins against that boss, including the other color. Pickup checks are at least 15 battles apart. Collect each pickup before the next check. The eight direct catches need no stones.') }}</p>
         </details>
       </div>
       <div v-if="!rows.length" class="prompt">{{ summary.missing===0 && missingOnly ? t('两色超级石已全部集齐。','All stones collected!') : t('没有符合筛选条件的超级石。','No matching stones.') }}</div>
       <div v-else class="list">
         <div class="line heading">
           <span>{{ t('超级石 · 查看路线','Stone · View routes') }}</span><span>{{ t('获取条件','Source') }}</span>
-          <span>{{ t('当前进度','Progress') }}</span><span>{{ t('获得目标颜色还需','Remaining for target') }}</span>
+          <span>{{ t('获得目标颜色还需','Remaining for target') }}</span>
         </div>
         <div class="line entry" v-for="r in rows" :key="r.stone.key+r.shiny">
           <button type="button" class="identity" @click="$emit('lookup',r.stone.megaId,r.shiny)">
@@ -127,21 +132,13 @@ function goal({source,left,rank,coins,fixed}){
             <em v-if="r.raid && openKeys.has(r.stone.key)">{{ t('本小时开放','Open now') }}</em>
             <small>{{ place(r) }}</small>
           </div>
-          <strong v-if="r.status!=='missing'" class="wide owned">✓ {{ r.status==='used'?t('使用中','In use'):t('已持有','Owned') }}</strong>
-          <template v-else-if="r.cost">
-            <div>
-              <b>{{ tf('下次掉率 {p}','Next chance {p}',{p:percent(r.cost.rate)}) }}</b>
-              <small>{{ tf('连续未出 {n} 次','{n} misses',{n:r.failures}) }}</small>
-              <small v-if="r.next">{{ tf('下一颗最多 {n} 次','Any drop within {n}',{n:r.next.guarantee}) }}</small>
-              <small v-if="r.pending!==undefined">{{ t('先拾取另一色','Collect other color first') }}</small>
-              <small v-if="r.cooldown">{{ tf('判定前还差 {n} 场','{n} battles until check',{n:r.cooldown}) }}</small>
-            </div>
-            <div class="cost"><strong>{{ tf('平均 {n} 次','Avg. {n}',{n:r.cost.expected.toFixed(1)}) }}</strong>
-              <small>{{ tf('最多 {n} 次','Max. {n}',{n:r.cost.guarantee}) }} · {{ t(...units[r.source.channel]) }}</small>
-              <small v-if="r.raid && r.shiny && r.both">{{ t('异色首领出现率 10%','10% Shiny boss chance') }}</small>
-            </div>
-          </template>
-          <strong v-else class="wide">{{ goal(r) }}</strong>
+          <strong v-if="r.status!=='missing'" class="owned">✓ {{ r.status==='used'?t('使用中','In use'):t('已持有','Owned') }}</strong>
+          <div v-else-if="r.attempts!==undefined" class="cost">
+            <strong>{{ remaining(r) }}</strong>
+            <small v-if="r.pending!==undefined">{{ t('先拾取另一色','Collect other color first') }}</small>
+            <small v-if="r.cooldown">{{ tf('下次判定前还差 {n} 场','{n} battles until next check',{n:r.cooldown}) }}</small>
+          </div>
+          <strong v-else>{{ goal(r) }}</strong>
         </div>
       </div>
     </template>
@@ -164,7 +161,7 @@ label input { accent-color:var(--accent); width:16px; height:16px; }
 .help { align-items:baseline; justify-content:space-between; }
 details[open] { flex-basis:100%; }
 p { margin:6px 0; }
-.line { display:grid; grid-template-columns:1.2fr 1.55fr 1fr 1.08fr; align-items:center; padding:11px 14px; gap:10px 16px; overflow-wrap:anywhere; }
+.line { display:grid; grid-template-columns:1.1fr 1.8fr 1fr; align-items:center; padding:11px 14px; gap:10px 16px; overflow-wrap:anywhere; }
 .entry { background:var(--pc-surface); border-top:1px solid var(--pc-border); }
 .heading { background:var(--tint); font-weight:650; }
 .identity { text-align:left; flex-wrap:nowrap; gap:8px; }
@@ -172,15 +169,13 @@ p { margin:6px 0; }
 .identity img { flex:none; image-rendering:pixelated; }
 small { display:block; font-size:13px; color:var(--vp-c-text-2); }
 .gold { color:var(--vp-c-warning-1); }
-.wide { grid-column:span 2; }
+.sync { color:var(--vp-c-warning-1); }
 .owned,em { color:var(--vp-c-green-1); }
 em { font-size:12px; margin-left:8px; font-style:normal; }
 @media(max-width:900px){
-  .line { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; }
+  .line { grid-template-columns:minmax(0,1fr); padding:12px; }
   .heading { display:none; }
   .entry:nth-child(2) { border:0; }
-  .entry div:nth-child(2) { grid-column:1/-1; }
-  .identity { grid-column:1/-1; }
   .filters select { flex:1 1 118px; min-width:0; }
   .filters input[type=search] { flex-basis:100%; }
   .overview a { margin-left:0; }

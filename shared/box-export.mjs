@@ -1,6 +1,8 @@
+import {predictStones} from './mega-sequence.mjs';
+
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
-export function pickBox(s, selectMega=megaSnapshot){
+export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
   // SaveWire fmt 2 packs the roster and Dex separately. Only project fields
   // required by the guide. Leave account, location and source UIDs behind.
   if(s.fmt===2){
@@ -38,18 +40,22 @@ export function pickBox(s, selectMega=megaSnapshot){
   const factoryIndices=run&&s.mons.flatMap((m,i)=>
     m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
   const mega=s.mega && selectMega({
-    ...s.mega, stoneDry:under?.stoneDry, opened:under?.opened?.[4], battles:s.stats?.battles,
+    ...s.mega, exact:undefined, stoneDry:under?.stoneDry, opened:under?.opened?.[4], battles:s.stats?.battles,
     tower:Math.max(s.tower?.top??0,s.tower?.best?.floor??0), coins:s.casino?.push?.mc,
     kalos:s.adv ? s.adv.unlocked>100 || !!s.adv.badges?.includes('Maître Kalos') : null,
     starter:s.adv?.gifts?.['starter-kanto-kalos'], labClaimed:!!s.adv?.gifts?.['gem-kanto-kalos'],
     hatched:[false,true].map(color=>s.mons.some(m=>m.id===115 && !!m.shiny===color && m.egg))
   });
+  if(mega){
+    const exact=predict(mega,s.trainer);
+    if(exact)mega.exact=exact;
+  }
   return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,...mega&&{mega},
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 
-// Shared by the bookmark, userscript and Box reader. Copy only the counters
-// needed for stone estimates. Preserve absent dry counters for legacy saves.
+// Shared by the bookmark, userscript and Box reader. Preserve absent dry
+// counters for legacy saves and validate forecasts on portable Box imports.
 export function megaSnapshot(m){
   const keys=('venusaurite charizardite-x charizardite-y blastoisinite beedrillite pidgeotite alakazite slowbronite '+
     'gengarite kangaskhanite pinsirite gyaradosite aerodactylite ampharosite steelixite scizorite heracronite '+
@@ -70,6 +76,10 @@ export function megaSnapshot(m){
     kalos:typeof m.kalos==='boolean'?m.kalos:null,labClaimed:!!m.labClaimed,
     starter:[1,4,7].includes(m.starter)?m.starter:null,hatched:[0,1].map(i=>!!m.hatched?.[i])};
   if(m.stoneDry!=null)out.stoneDry=count(m.stoneDry);
+  if(m.exact!==undefined)out.exact=map(m.exact,a=>{
+    check(Array.isArray(a)&&a.length===2);
+    return a.map(n=>{check(n===null||(Number.isInteger(n)&&n>=0&&n<=4096));return n;});
+  });
   for(const k of ['n','nd','q','qd','qb','r'])out[k]=map(m[k]??{},count,keys.concat('charizardite'));
   return out;
 }

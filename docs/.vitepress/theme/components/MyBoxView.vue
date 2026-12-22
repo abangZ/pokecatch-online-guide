@@ -103,7 +103,7 @@ function backup(){
             <span>★ {{ t('异色','Shiny') }} <b>{{ count(shiny) }}</b></span>
             <span>{{ t('对战塔首层可上阵','Tower floor 1 eligible') }} <b>{{ count(qualified.size) }}</b></span>
             <span>{{ t('自动换人','Auto-switch') }} <b>{{ snapshot.autoSwitch?t('开','On'):t('关','Off') }}</b></span>
-            <span>{{ t('超级石','Mega Stones') }} <b>{{ snapshot.mega ? t('已记录','Included') : t('未记录','Not included') }}</b></span>
+            <span>{{ t('超级石','Mega Stones') }} <b>{{ snapshot.mega?.exact ? t('已计算掉落次数','Exact counts') : snapshot.mega ? t('仅持有记录','Ownership only') : t('未记录','Not included') }}</b></span>
           </div>
         </template>
         <template v-else>

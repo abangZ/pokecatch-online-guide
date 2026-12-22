@@ -1,4 +1,5 @@
 import {pickBox,megaSnapshot} from '../../../../shared/box-export.mjs';
+import {predictStones} from '../../../../shared/mega-sequence.mjs';
 import rules from '../../data/box-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
@@ -7,18 +8,18 @@ export const boxKey='pokecatch-guide:box:v1';
 
 export {pickBox};
 
-function downloadBox(select,selectMega){
+function downloadBox(select,selectMega,predict){
   if(location.origin!=='https://pokecatch-online.app')return alert('请在游戏页使用 / Open the game first');
   const raw=localStorage.getItem('gachamon-save-v1');
   if(!raw)return alert('未找到本机存档 / No local save');
-  const file=new Blob([JSON.stringify(select(JSON.parse(raw),selectMega))],{type:'application/json'});
+  const file=new Blob([JSON.stringify(select(JSON.parse(raw),selectMega,predict))],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(file);
   a.download='pokecatch-box.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-export const bookmark='javascript:'+encodeURIComponent('('+downloadBox.toString()+')('+pickBox.toString()+','+megaSnapshot.toString()+')');
+export const bookmark='javascript:'+encodeURIComponent('('+downloadBox.toString()+')('+[pickBox,megaSnapshot,predictStones].join(',')+')');
 
 const check=ok=>{if(!ok)throw new RangeError('Invalid Box file');};
 const stat=k=>['atk','spa','def','spd','spe'].includes(k);

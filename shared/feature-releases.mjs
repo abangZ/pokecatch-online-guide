@@ -97,6 +97,7 @@ export const releases={
   ],
 
   'tools/box':[
+    entry('1.6.0','2026-12-22','读取游戏存档时在本地计算超级石掉落次数。精简 Box 保留预测结果，不含训练家身份信息。','Calculate Mega Stone drops locally from game saves. The portable Box includes counts without trainer identifiers.'),
     entry('1.5.0','2026-12-22','从游戏存档、新版导出书签或助手同步超级石持有情况和掉落进度。','Sync Mega Stone ownership and drop progress from a save, updated bookmark or helper.'),
     entry('1.4.0','2026-12-22','支持游戏存档、压缩导出和助手传入的精简 Box。确认导入后同步异色交换推荐。','Preview game saves, packed exports and Box transfers from the helper. Confirm to update Shiny trade recommendations.'),
     entry('1.3.0','2026-12-22','手机上可复制完整的导出书签地址。若浏览器拒绝复制，可手动选取，并按安卓步骤在游戏页调用书签。','Copy the full export bookmark address on mobile or select it manually if clipboard access is blocked. Follow the Android steps to run the bookmark on the game page.'),
@@ -238,6 +239,7 @@ export const releases={
     ...baseline('查询传说与幻之宝可梦的获取条件。','Look up requirements for legendary and mythical Pokémon.')
   ],
   'reference/mega':[
+    entry('1.2.0','2026-12-22','存档分析改为按固定序列显示获得每种颜色还需的有效击败、团体战胜场、拾取判定或晶洞数。旧 Box 需重新同步。','My Stones now shows exact remaining defeats, raid wins, pickup checks or geodes for each color from the fixed sequence. Sync older Boxes again.'),
     entry('1.1.0','2026-12-22','存档分析按普通和异色列出缺少的超级石。根据已有保底计数估算目标掉率、平均和最多剩余次数，显示固定奖励进度。','My Stones lists missing normal and Shiny stones, estimates target odds and remaining attempts from current pity counters, and tracks fixed rewards.'),
     entry('1.0.1','2026-12-22','手机上收起次要筛选，同时显示当前条件和形态编号。','Secondary filters collapse on phones while active conditions and form numbers remain visible.'),
     ...baseline('查看超级进化条件和可用形态。','Check Mega Evolution requirements and available forms.')

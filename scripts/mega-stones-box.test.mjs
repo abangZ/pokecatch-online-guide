@@ -25,49 +25,61 @@ test('legacy Box is unknown, all 84 regular stone slots survive portable export 
   assert.throws(()=>parse(save({nd:{venusaurite:'2'}})));
 });
 
-test('wild misses include legacy counters, Charizard shares a pool, explicit zero overrides old progress',()=>{
-  const rows=analyze(save({nd:{charizardite:99,beedrillite:0},n:{beedrillite:108,blazikenite:180}}));
-  const x=get(rows,'charizardite-x'),y=get(rows,'charizardite-y',true);
-  assert.equal(x.next.guarantee,198);
-  assert.equal(x.cost.guarantee,198+3*297);
-  assert.ok(Math.abs(x.cost.rate-.015*.5*.9)<1e-8);
-  assert.ok(Math.abs(y.cost.rate-.015*.5*.1)<1e-8);
-  assert.equal(get(rows,'beedrillite').failures,0);
-  assert.equal(get(rows,'blazikenite').failures,180);
-  const last=analyze(save({n:{charizardite:100},g:{'charizardite-x':[1,0],'charizardite-y':[0,1]},s:{'charizardite-y':[0,1]}}));
-  assert.equal(get(last,'charizardite-x',true).cost.guarantee,297);
+// Reference outcomes replayed with the v0.6.292 game using a synthetic trainer.
+const trainer={id:'sample',since:1012345678901};
+test('wild sequences use total attempts and dry counters separately and share Charizard X/Y',()=>{
+  const raw=save({nd:{charizardite:99,beedrillite:0},n:{beedrillite:108,blazikenite:180}},{trainer});
+  const before=structuredClone(raw);
+  const {exact}=parse(raw).mega;
+  assert.deepEqual(exact['charizardite-y'],[3,224]);
+  assert.deepEqual(exact['charizardite-x'],[116,347]);
+  assert.deepEqual(exact.beedrillite,[99,215]);
+  assert.deepEqual(exact.blazikenite,[2,9]);
+  const rows=analyze(raw);
+  assert.equal(get(rows,'blazikenite',true).attempts,9);
+  assert.ok(rows.every(r=>!('attempts' in r)||r.attempts>0));
+  assert.equal(rows.filter(r=>'attempts' in r).length,68);
+  assert.deepEqual(raw,before);
 });
 
-test('raid counters use matching wins, fixed Lucario reward and migrated counters',()=>{
-  const rows=analyze(save({dry:{glalitite:{n:44,s:8}},r:{pidgeotite:26}}));
-  assert.equal(get(rows,'glalitite').cost.guarantee,179);
-  assert.equal(get(rows,'glalitite',true).cost.guarantee,98);
-  assert.equal(get(rows,'pidgeotite',true).failures,2);
+test('raids count total boss wins including the other color and respect migrated streaks',()=>{
+  const rows=analyze(save({dry:{glalitite:{n:44,s:8}},r:{pidgeotite:26}},{trainer}));
+  assert.equal(get(rows,'glalitite').attempts,20);
+  assert.equal(get(rows,'glalitite',true).attempts,21);
+  assert.equal(get(rows,'pidgeotite').attempts,23);
+  assert.equal(get(rows,'pidgeotite',true).attempts,10);
   assert.equal(get(rows,'lucarionite',true).fixed,1);
-  const used=get(analyze(save({g:{pidgeotite:[0,1]}})),'pidgeotite');
+  const used=get(analyze(save({g:{pidgeotite:[0,1]}},{trainer})),'pidgeotite');
   assert.equal(used.raid.chapter,1);
-  assert.equal(used.cost,undefined);
+  assert.equal(used.attempts,undefined);
 });
 
-test('Supreme Geodes exclude complete candidates and carry misses from before the next open',()=>{
-  const raw=save({g:{aerodactylite:[0,1]},s:{aerodactylite:[1,0]}},{under:{stoneDry:12,opened:[0,0,0,0,17]}});
-  const row=get(analyze(raw),'steelixite');
-  assert.equal(row.failures,12);
-  assert.equal(row.next.guarantee,33);
-  assert.equal(row.cost.guarantee,33+3*45);
-  delete raw.under.stoneDry;
-  assert.equal(get(analyze(raw),'steelixite').failures,0);
-  raw.mega={g:{},s:{}};
-  assert.equal(get(analyze(raw),'steelixite').failures,17);
+test('all geodes use the same opening index, preserving candidate order across awards',()=>{
+  const {exact}=parse(save({},{trainer,under:{stoneDry:12,opened:[0,0,0,0,17]}})).mega;
+  assert.deepEqual(exact.aerodactylite,[6,28]);
+  assert.deepEqual(exact.steelixite,[29,42]);
+  assert.deepEqual(exact.sablenite,[49,54]);
 });
 
-test('pending normal pickup is not lost to falsy checks, and next color starts after collection',()=>{
-  const rows=analyze(save({wait:{gengarite:0},qb:{gengarite:90},qd:{gengarite:0}},{stats:{battles:100}}));
+test('pending normal pickup is ready now and the other color starts after collection',()=>{
+  const rows=analyze(save({wait:{gengarite:0},qb:{gengarite:90},qd:{gengarite:0}},{trainer,stats:{battles:100}}));
   assert.equal(get(rows,'gengarite').fixed,0);
   const shiny=get(rows,'gengarite',true);
   assert.equal(shiny.cooldown,5);
-  assert.equal(shiny.cost.guarantee,232);
-  assert.equal(shiny.cost.rate,.01);
+  assert.equal(shiny.attempts,56);
+});
+
+test('portable Box contains counts only, packed import agrees, old Box never invents a sequence',()=>{
+  const portable=pickBox(save({},{trainer}));
+  assert.doesNotMatch(JSON.stringify(portable),/sample|1012345678901|trainer|since/);
+  const packed={fmt:2,mz:{m:[[1,1,1,0,0,0,0,{}]]},trainer,mega:{g:{},s:{}}};
+  assert.deepEqual(parse({pokecatch:1,save:packed}).mega.exact,portable.mega.exact);
+  assert.deepEqual(parse(portable).mega.exact,portable.mega.exact);
+  assert.equal(get(analyze(save()),'blazikenite').attempts,null);
+  delete portable.mega.exact;
+  assert.equal(get(analyze(portable),'scizorite',true).attempts,null);
+  portable.mega.exact={scizorite:[null,-1]};
+  assert.throws(()=>parse(portable));
 });
 
 test('matching ranks, floor record, eggs, eligible coin progress and starter selection',()=>{
