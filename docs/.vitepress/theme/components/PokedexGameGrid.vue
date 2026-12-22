@@ -9,7 +9,7 @@ import {
 import { useLocale } from '../utils/i18n';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex, quickDexId } from '../utils/quickDex';
-import { pokemonSpriteUrl } from '../utils/sprite';
+import PokedexSprite from './PokedexSprite.vue';
 
 const props = defineProps<{
   filtersActive: boolean;
@@ -23,7 +23,8 @@ const { t, tf, isEn } = useLocale();
 const caught = toRef(props, 'caught');
 const byId = new Map(pokedex.list.map((entry) => [entry.id, entry]));
 const baseById: Partial<Record<number, number>> = layout.baseById;
-const unownForms = new Set(layout.regions.flatMap((region) => region.unlockedIds).filter((id) => baseById[id] === 201));
+// Older snapshots did not credit any Unown except A. Never change the exact slots.
+const unownSpeciesIds = new Set((pokedex as { dexRules?: { unownSpeciesIds: number[] } }).dexRules?.unownSpeciesIds ?? [201]);
 
 const COLUMNS = 11;
 const soften = ref(false);
@@ -33,7 +34,8 @@ const board = ref<HTMLElement | null>(null);
 const importInput = ref<HTMLInputElement | null>(null);
 const hoveredId = ref<number>();
 const focusedId = ref<number>();
-const importStatus = ref<'ok' | 'error'>();
+const importStatus = ref<string>();
+watch(caught, () => { importStatus.value = undefined; });
 let restoreFocusTo: HTMLButtonElement | null = null;
 
 onMounted(() => {
@@ -60,9 +62,10 @@ const collectedBases = computed(() => {
   for (const id of caught.value) {
     const base = baseById[id];
     const entry = byId.get(id)!;
+    if (!entry) continue;
     if (entry.num === id) bases.add(id);
     // Game.dexState() folds non-Mega FORMS.LIST entries into their base species.
-    else if (base !== undefined && !entry.megaTag && !unownForms.has(id)) bases.add(base);
+    else if (base !== undefined && !entry.megaTag && (base !== 201 || unownSpeciesIds.has(id))) bases.add(base);
   }
   return bases;
 });
@@ -178,10 +181,15 @@ async function uploadProgress(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    importDexProgress(await file.text());
-    importStatus.value = 'ok';
+    const text = await file.text();
+    const before = caught.value.size;
+    importDexProgress(text);
+    await nextTick();
+    importStatus.value = tf('进度已合并，新增 {added} 个标记，共 {total} 个。', 'Progress merged. Added {added} marks, {total} in total.', {
+      added: caught.value.size - before, total: caught.value.size
+    });
   } catch {
-    importStatus.value = 'error';
+    importStatus.value = t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.');
   } finally {
     input.value = '';
   }
@@ -190,10 +198,6 @@ async function uploadProgress(event: Event) {
 function monName(id: number) {
   const entry = byId.get(id)!;
   return isEn.value ? entry.nameEn : entry.nameZh;
-}
-
-function sprite(id: number) {
-  return pokemonSpriteUrl(id, byId.get(id)!.num);
 }
 
 function dexNumber(id: number) {
@@ -232,7 +236,7 @@ function dexNumber(id: number) {
           :aria-label="tf('定位 {name}，{region}，{pos}', 'Locate {name}, {region}, {pos}', { name: monName(slot.id), region: slot.group.name, pos: coordinate(slot.index) })"
           @click="jumpToMatch(slot.id)"
         >
-          <img :src="sprite(slot.id)" width="42" height="42" alt="" />
+          <PokedexSprite :mon-id="slot.id" width="42" height="42" alt="" />
           <span>
             <strong>{{ monName(slot.id) }}</strong>
             <span>{{ slot.group.name }} · No.{{ dexNumber(slot.id) }}</span>
@@ -254,15 +258,13 @@ function dexNumber(id: number) {
           {{ t('柔化已抓', 'Soften caught') }}
         </label>
         <details class="game-dex-progress-btns">
-          <summary>{{ t('管理进度', 'Manage progress') }}</summary>
+          <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }) }}</summary>
           <div class="game-dex-controls">
             <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
             <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
             <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
             <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
-            <span v-if="importStatus" class="pc-meta" role="status">
-              {{ importStatus === 'ok' ? t('进度已合并', 'Progress merged') : t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.') }}
-            </span>
+            <span class="pc-meta" role="status">{{ importStatus }}</span>
           </div>
         </details>
       </div>
@@ -292,6 +294,7 @@ function dexNumber(id: number) {
       v-for="group in groups"
       :key="group.key"
       class="game-dex-region"
+      :data-region="group.key"
       :style="{ '--region-color': group.color }"
       :aria-labelledby="`dex-grid-heading-${group.key}`"
     >
@@ -352,7 +355,7 @@ function dexNumber(id: number) {
               :aria-haspopup="fastMark ? undefined : 'dialog'"
               @click="selectTile(id, $event)"
             >
-              <img :src="sprite(id)" alt="" width="42" height="42" loading="lazy" decoding="async" />
+              <PokedexSprite :mon-id="id" alt="" width="42" height="42" loading="lazy" decoding="async" />
               <span class="game-dex-no">No.{{ dexNumber(id) }}</span>
               <span class="game-dex-name">{{ monName(id) }}</span>
             </button>
@@ -384,7 +387,7 @@ function dexNumber(id: number) {
   padding-top: 8px;
 }
 .game-dex-status strong, .game-dex-action, .game-dex-hits,
-.game-dex-progress-btns summary { color: var(--accent); font-weight: 700; }
+.game-dex-progress-btns summary { margin: 0; color: var(--accent); font-weight: 700; }
 .game-dex-action, .game-dex-progress-btns summary { padding-block: 6px; cursor: pointer; }
 .game-dex-action:hover { text-decoration: underline; }
 .game-dex-pages { margin-inline-start: auto; font-size: 13px; }
@@ -535,12 +538,17 @@ function dexNumber(id: number) {
   background: var(--pc-border);
 }
 
+/* Preserve the client tint on the header. The thin fill needs more contrast against the track. */
+.game-dex-region[data-region="kalos"] .game-dex-progress {
+  --progress-color: color-mix(in srgb, var(--region-color) 80%, var(--vp-c-text-1));
+}
+
 .game-dex-progress::-webkit-progress-value {
-  background: var(--region-color);
+  background: var(--progress-color, var(--region-color));
 }
 
 .game-dex-progress::-moz-progress-bar {
-  background: var(--region-color);
+  background: var(--progress-color, var(--region-color));
 }
 
 .game-dex-scroll {

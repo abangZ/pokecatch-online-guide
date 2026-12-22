@@ -5,11 +5,13 @@ import chaptersData from '../../data/chapters.json';
 import { useLocale } from '../utils/i18n';
 import {
   candyTier,
+  candySource,
   casinoTab,
   challengeRegion,
   DEX_REGIONS,
   farmingTab,
   megaTab,
+  megaDetail,
   pokedexRegion,
   priorityDim,
   priorityTier,
@@ -105,7 +107,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
+    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push') && (pageKind !== 'candy' || candySource === 'public')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
     :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
@@ -131,7 +133,7 @@ onBeforeUnmount(() => {
 
     <!-- 挂机资源：顶栏切换 刷经验 / 刷金币 / 刷靛莓果 / 花岩怪灵魂 -->
     <template v-else-if="pageKind === 'farming'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal')">
+      <div class="ctx-group farming-tabs" role="tablist" :aria-label="t('切换挂机目标', 'Select Farming Goal')">
         <button
           type="button"
           role="tab"
@@ -385,27 +387,25 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 超级进化：顶栏切换 5 大分区 -->
+    <!-- 超级进化 -->
     <template v-else-if="pageKind === 'mega'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
+      <div class="ctx-group mega-tabs" role="tablist" :aria-label="t('切换超级进化板块', 'Select Mega Evolution Section')">
         <button
           v-for="tab in ([
-            { key: 'rules', zh: '规则总览', en: 'Rules' },
-            { key: 'stones', zh: '超级石速查', en: 'Mega Stones', cnt: 42 },
-            { key: 'raids', zh: '团体战与晶洞', en: 'Raids & Geodes' },
-            { key: 'gems', zh: '至尊宝石与形态', en: 'Supreme Gems & Forms', cnt: 50 },
-            { key: 'collection', zh: '收藏奖励', en: 'Collection' }
-          ] as { key: MegaTabKey; zh: string; en: string; cnt?: number }[])"
+            { key: 'lookup', zh: '超级进化查询', en: 'Find a Mega' },
+            { key: 'raids', zh: '传说超级团体战', en: 'Legendary Mega Raids' },
+            { key: 'rules', zh: '进化规则', en: 'Evolution Rules' }
+          ] as { key: MegaTabKey; zh: string; en: string }[])"
           :key="tab.key"
           type="button"
           role="tab"
           :aria-selected="megaTab === tab.key"
           class="ctx-btn"
           :class="{ active: megaTab === tab.key }"
-          @click="megaTab = tab.key"
+          @click="megaDetail = ''; megaTab = tab.key"
         >
-          <span>{{ t(tab.zh, tab.en) }}</span>
-          <span v-if="tab.cnt" class="ctx-cnt">{{ tab.cnt }}</span>
+          <span v-if="megaDetail && megaTab === tab.key">← {{ tab.key === 'lookup' ? t('返回查询', 'Back to search') : t('返回进化规则', 'Back to rules') }}</span>
+          <span v-else>{{ t(tab.zh, tab.en) }}</span>
         </button>
       </div>
     </template>
@@ -448,7 +448,7 @@ onBeforeUnmount(() => {
 
     <!-- 解密方法：顶栏按解密类型筛选 -->
     <template v-else-if="pageKind === 'secrets'">
-      <div class="ctx-group" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category')">
+      <div class="ctx-group secret-tabs" role="tablist" :aria-label="t('按解密类型筛选', 'Filter Secret Category')">
         <button
           v-for="c in ([
             { key: 'all', zh: '全部', en: 'All' },
@@ -544,6 +544,24 @@ onBeforeUnmount(() => {
   color: #ffffff;
 }
 
+.mega-tabs {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mega-tabs .ctx-btn {
+  justify-content: center;
+  min-height: 40px;
+  height: auto;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: center;
+  padding: 6px;
+}
+@media (max-width: 760px) {
+  .mega-tabs .ctx-btn { min-height: 44px; padding: 4px; }
+}
+
 .ctx-cnt {
   font-size: var(--pc-fs-xs);
   opacity: 0.78;
@@ -551,6 +569,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .farming-tabs { display:grid; width:100%; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .farming-tabs .ctx-btn { height:auto; min-height:38px; justify-content:center; white-space:normal; line-height:1.25; }
+  .secret-tabs { min-width: 0; flex-wrap: wrap; }
+  .secret-tabs .ctx-btn { flex: 1 0 auto; justify-content: center; }
   .ctx-btn {
     padding: 0 9px;
   }

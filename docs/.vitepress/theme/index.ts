@@ -1,6 +1,7 @@
 import DefaultTheme from 'vitepress/theme';
 import type { Theme } from 'vitepress';
 import Layout from './Layout.vue';
+import FeatureVersion from './components/FeatureVersion.vue';
 import PokemonSlot from './components/PokemonSlot.vue';
 import ChapterProgressionExplorer from './components/ChapterProgressionExplorer.vue';
 import SnowballRouteTracker from './components/SnowballRouteTracker.vue';
@@ -17,7 +18,8 @@ import PokedexView from './components/PokedexView.vue';
 import HomeView from './components/HomeView.vue';
 import CasinoGuideView from './components/CasinoGuideView.vue';
 import CandyFactoryView from './components/CandyFactoryView.vue';
-import LegendaryChallengesView from './components/LegendaryChallengesView.vue';
+import { defineAsyncComponent } from 'vue';
+const LegendaryChallengesView = defineAsyncComponent(() => import('./components/LegendaryChallengesView.vue'));
 import BlocBossView from './components/BlocBossView.vue';
 import WorldBossView from './components/WorldBossView.vue';
 import TastePriorityView from './components/TastePriorityView.vue';
@@ -26,6 +28,7 @@ import ShinyPriorityView from './components/ShinyPriorityView.vue';
 import GrowthRouteView from './components/GrowthRouteView.vue';
 import SecretsGuideView from './components/SecretsGuideView.vue';
 import MegaGuideView from './components/MegaGuideView.vue';
+import BossAuraView from './components/BossAuraView.vue';
 import TopContextBar from './components/TopContextBar.vue';
 import './custom.css';
 
@@ -33,6 +36,7 @@ export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
+    app.component('FeatureVersion', FeatureVersion);
     app.component('PokemonSlot', PokemonSlot);
     app.component('ChapterProgressionExplorer', ChapterProgressionExplorer);
     app.component('SnowballRouteTracker', SnowballRouteTracker);
@@ -58,6 +62,7 @@ export default {
     app.component('GrowthRouteView', GrowthRouteView);
     app.component('SecretsGuideView', SecretsGuideView);
     app.component('MegaGuideView', MegaGuideView);
+    app.component('BossAuraView', BossAuraView);
     app.component('TopContextBar', TopContextBar);
   }
 } satisfies Theme;

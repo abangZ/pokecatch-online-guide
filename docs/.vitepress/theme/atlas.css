@@ -7,14 +7,19 @@
 :where([data-atlas='guide/underground'], #VPSidebarNav a[href$='/guide/underground']) { --entry: 4; }
 :where([data-atlas='guide/candy-factory'], #VPSidebarNav a[href$='/guide/candy-factory']) { --entry: 5; }
 :where([data-atlas='guide/world-boss'], #VPSidebarNav a[href$='/guide/world-boss']) { --entry: 6; }
-[data-atlas='guide/core-growth'] .vp-doc h1::after { --entry: 7; }
+[data-atlas='guide/core-growth'] .vp-doc h1::after,
+[data-atlas='guide/shiny-trade'] .vp-doc h1::after { --entry: 7; }
 :where([data-atlas='guide/growth-route'], #VPSidebarNav a[href$='/guide/growth-route']) { --entry: 7; }
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
 :where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
+[data-atlas='reference/boss-aura'] .vp-doc h1::after { --entry: 2; }
+[data-atlas='reference/trade-market'] .vp-doc h1::after { --entry: 11; }
 :where([data-atlas='reference/casino'], #VPSidebarNav a[href$='/reference/casino']) { --entry: 11; }
 :where([data-atlas='reference/secrets'], #VPSidebarNav a[href$='/reference/secrets']) { --entry: 12; }
 
+[data-atlas='tools/box'] .vp-doc h1::after,
+[data-atlas='tools/win-rate'] .vp-doc h1::after { --entry: 2; }
 /* The palette lives on each nav group independently of the current page. */
 [data-atlas] .VPDoc, #VPSidebarNav .level-0 {
   --ink: #aa3140;
@@ -22,11 +27,18 @@
   --night-ink: #ffa183;
 }
 [data-atlas='guide/core-growth'] .VPDoc,
+[data-atlas='guide/shiny-trade'] .VPDoc,
 [data-atlas='guide/growth-route'] .VPDoc,
 #VPSidebarNav .level-0:has(a[href$='/guide/growth-route']) {
   --ink: #086353;
   --trim: #6cd99b;
   --night-ink: #72dbb7;
+}
+[data-atlas^='tools/'] .VPDoc,
+#VPSidebarNav .level-0:has(a[href$='/tools/win-rate']) {
+  --ink: #155782;
+  --trim: #70d9fc;
+  --night-ink: #89dbff;
 }
 [data-atlas^='reference/'] .VPDoc,
 #VPSidebarNav .level-0:has(a[href$='/reference/pokedex']) {
@@ -89,10 +101,32 @@
   background-position: 0 calc(var(--entry, 0) * 100% / 12);
   image-rendering: pixelated;
 }
+#VPSidebarNav .level-1 a.link[href$='/tools/box']::before,
+[data-atlas='tools/box'] .vp-doc h1::before {
+  background: url('./box.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/tools/win-rate']::before,
+[data-atlas='tools/win-rate'] .vp-doc h1::before {
+  background: url('./win-rate.svg') center / contain no-repeat;
+}
 /* Core Training shares the growth landscape, but has its own emblem. */
 #VPSidebarNav .level-1 a.link[href$='/guide/core-growth']::before,
 [data-atlas='guide/core-growth'] .vp-doc h1::before {
   background: url('./core-growth.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/guide/shiny-trade']::before,
+[data-atlas='guide/shiny-trade'] .vp-doc h1::before {
+  background: url('./shiny-trade.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/reference/trade-market']::before,
+[data-atlas='reference/trade-market'] .vp-doc h1::before {
+  background: url('./trade-market.svg') center / contain no-repeat;
+}
+#VPSidebarNav .level-1 a.link[href$='/reference/boss-aura']::before,
+[data-atlas='reference/boss-aura'] .vp-doc h1::before {
+  background:
+    radial-gradient(ellipse 49% 21% at 50% 48%, transparent 66%, #ffdf73 68% 86%, #492952 88% 98%, transparent 100%),
+    radial-gradient(circle at 50% 50%, #fff3bd 12%, #bd8af6 14% 28%, #6939a7 30% 44%, #282442 46% 54%, transparent 56%);
 }
 #VPSidebarNav .level-1 > .item > a.link .text { font-weight: 600 !important; overflow-wrap: anywhere; }
 #VPSidebarNav .level-1 a.link:hover { background: var(--tint); }
@@ -157,6 +191,8 @@
   clip-path: polygon(0 100%,0 80%,7px 80%,7px 60%,14px 60%,14px 40%,21px 40%,21px 20%,28px 20%,28px 0,100% 0,100% 100%);
 }
 [data-atlas] .vp-doc h1 .header-anchor { color: inherit; text-shadow: none; }
+.pc-feature-heading { min-width: 0; }
+.pc-feature-heading .feature-version { vertical-align: .12em; margin-inline-start: 2px; }
 [data-atlas] .vp-doc h2 { border-left-color: var(--accent); letter-spacing: 0; }
 [data-atlas] .vp-doc :is(.pc-section-title,.ug-section-head,.gr-title,.schemes-title,.univ-title,.stage-title) {
   position: relative;

@@ -23,7 +23,7 @@ export type TypeBuildKey = 'r0' | 'max';
 export type TypeDimKey = 'combo' | 'dpr' | 'surv';
 export type UndergroundThemeKey = 'flooded' | 'volcanic' | 'crystal' | 'dark' | 'ancient' | 'galleries';
 export type SecretCategoryKey = 'all' | 'riddles' | 'mechanics' | 'collection' | 'easter';
-export type MegaTabKey = 'rules' | 'stones' | 'raids' | 'gems' | 'collection';
+export type MegaTabKey = 'lookup' | 'raids' | 'rules';
 export type TeamIconSizeKey = 'sm' | 'md' | 'lg';
 
 export const progressionRegion = ref<RegionKey>('kanto');
@@ -31,6 +31,7 @@ export const pokedexRegion = ref<PokedexRegionKey>('all');
 export const challengeRegion = ref<'all' | ChallengeRegionKey>('all');
 export const farmingTab = ref<FarmingTabKey>('exp');
 export const candyTier = ref<CandyTierKey>('r0');
+export const candySource = ref<'public' | 'box'>('public');
 export const worldBossPhase = ref<WorldBossPhaseKey>('shield');
 export const casinoTab = ref<CasinoTabKey>('slots');
 export const priorityTier = ref<TierFilterKey>('all');
@@ -48,10 +49,10 @@ export const typeDim = ref<TypeDimKey>('combo');
 export const undergroundTheme = ref<UndergroundThemeKey>('flooded');
 export const undergroundGuideMode = ref<'push' | 'maxpush' | 'pool'>('push');
 export const secretCategory = ref<SecretCategoryKey>('all');
-export const megaTab = ref<MegaTabKey>('rules');
+export const megaTab = ref<MegaTabKey>('lookup');
+export const megaDetail = ref('');
 
 const FARMING_TABS: readonly FarmingTabKey[] = ['exp', 'gold', 'belue', 'soul'];
-const MEGA_TABS: readonly MegaTabKey[] = ['rules', 'stones', 'raids', 'gems', 'collection'];
 
 export function syncFarmingTabFromUrl() {
   if (typeof window === 'undefined') return;
@@ -59,15 +60,5 @@ export function syncFarmingTabFromUrl() {
   const tab = params.get('tab') || window.location.hash.replace(/^#/, '');
   if ((FARMING_TABS as readonly string[]).includes(tab)) {
     farmingTab.value = tab as FarmingTabKey;
-  }
-}
-
-export function syncMegaTabFromUrl() {
-  if (typeof window === 'undefined') return;
-  const params = new URLSearchParams(window.location.search);
-  const raw = params.get('tab');
-  const tab = raw === 'opals' ? 'gems' : raw;
-  if (tab && (MEGA_TABS as readonly string[]).includes(tab)) {
-    megaTab.value = tab as MegaTabKey;
   }
 }
