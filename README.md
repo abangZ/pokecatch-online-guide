@@ -52,7 +52,7 @@ npm run build
 
 GitHub Actions 负责保存历史记录并发布网站。无需登录游戏或启动本地电脑。
 
-- 计划每天巴黎时间 00:17 首次归档（北京时间夏令时 06:17、冬令时 07:17）。定时触发使用 UTC 22:17、23:17、23:47 和 02:17，覆盖夏冬令时和延迟发布。GitHub 可能延迟执行。
+- 计划每天巴黎时间 00:17 首次同步（北京时间夏令时 06:17、冬令时 07:17）。定时触发使用 UTC 22:17、23:17、23:47 和 02:17，覆盖夏冬令时和延迟发布。GitHub 可能延迟执行。
 - 当天已有记录时，定时任务直接跳过。日期不符、地区不全、图鉴编号或异色头像无效时，任务失败并保留原记录，下一次定时触发会重试。
 - 手动运行时留空所有参数，可立即获取并核对当天名单；若与已发布的名单冲突，自动同步会停止。本地可用 `npm run raids:update -- --auto --dry-run` 预览。
 
@@ -61,9 +61,9 @@ GitHub Actions 负责保存历史记录并发布网站。无需登录游戏或�
 - 在 `raid_json` 中粘贴完整的 `raid_today` 响应或按日期分组的 JSON，可一次补录多天。
 - 在 `ids` 中按关都、城都、丰缘、神奥、合众、卡洛斯的顺序填写 6 个图鉴 ID 或宝可梦名称。也可以分别填写 `kanto` 到 `kalos`。
 
-首次部署时若 fork 还没有 `data/daily-raids` 分支，构建会使用仓库中的样本，首次运行更新工作流时建立独立归档。
+本 fork 保留现有 GitHub Actions 工作流。若名单有变化，工作流会将 `docs/public/data/daily-raids.json` 更新到本仓库的 `main`，并部署对应提交。没有变化时跳过提交和部署。
 
-单日录入可填写 `date`，格式为 `YYYY-MM-DD`。留空时使用巴黎当天日期。数据有变化时，工作流只向 `data/daily-raids` 提交 `daily-raids.json`，再调用 Pages 部署。此分支只用于名单归档，不合入 `main`。名单无变化时跳过提交和部署。若归档已更新但部署失败，在 Actions 中对 `main` 手动运行 `Deploy Guide Site to GitHub Pages` 即可重发。
+单日录入可填写 `date`，格式为 `YYYY-MM-DD`，留空时使用巴黎当天日期。
 
 本地使用 Node.js 22。在仓库根目录运行以下命令。加 `--dry-run` 可先查看校验结果。
 
@@ -72,12 +72,8 @@ npm run raids:update -- --date 2026-12-08 --ids "16,161,327,431,504,701" --dry-r
 npm run raids:update -- --file ./raid_today.json
 ```
 
-本地试算请在独立工作树进行。`main` 中的 `docs/public/data/daily-raids.json` 是离线样本。要加载最新历史，先运行 `git fetch origin data/daily-raids`，再运行 `node scripts/update-daily-raids.mjs --load-archive`，这会覆盖本地样本。不要将这份临时副本提交到主线。正式补录使用上面的 Actions 入口。
-
 ## 部署到 GitHub Pages
 
-仓库已内置 `.github/workflows/deploy.yml`：
+在仓库 Settings → Pages 中选择 **GitHub Actions**。推送到本仓库的 `main` 后，`.github/workflows/deploy.yml` 会执行 `npm ci` 和 `npm run build`，并按仓库名设置 `SITE_BASE`。构建命令为 VitePress 提供 6 GiB 的 Node.js 堆上限。
 
-1. 将短分支推送到本站仓库，向 `main` 发起 PR。标题采用 `type(scope): summary`。更新到最新主线并通过 `Guide PR checks` 后合并。
-2. 仓库 Settings → Pages 中的 Source 为 **GitHub Actions**。合并代码和团战更新都触发同一部署流程，串行执行。
-3. 构建时检出最新 `main`，只读取数据分支中的 JSON，校验历史日期、六区名单与图鉴编号。上传前核对构建产物中的名单和原文件完全一致。线上入口保持 `data/daily-raids.json`。
+也可在 Actions 中手动运行 **Deploy Guide Site to GitHub Pages** 重新发布。

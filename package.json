@@ -11,7 +11,7 @@
     "raids:update": "node scripts/update-daily-raids.mjs",
     "sprites": "node scripts/fetch-sprites.mjs",
     "dev": "vitepress dev docs",
-    "build": "vitepress build docs",
+    "build": "node --max-old-space-size=6144 ./node_modules/vitepress/bin/vitepress.js build docs",
     "preview": "vitepress preview docs",
     "build:full": "npm run sync && npm run build"
   },
