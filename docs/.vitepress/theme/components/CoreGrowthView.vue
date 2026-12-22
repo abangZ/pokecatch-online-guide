@@ -4,6 +4,9 @@ import { withBase } from 'vitepress';
 import { data as rosterData } from '../utils/corePools.data';
 import { matchPriority, defaultWeights, priorityScore, scoreModes, type ScoreMode, type SortKey } from '../utils/corePriority';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
+import { useBox } from '../utils/useBox';
+import { coreTraining } from '../utils/coreTraining.mjs';
+import CoreTrainingStatus from './CoreTrainingStatus.vue';
 import { useCorePoolLabels } from './corePoolLabels';
 import measurements from '../../data/core-priority.json';
 import { useLocale } from '../utils/i18n';
@@ -91,6 +94,9 @@ const roster = data.members.map(member => {
   const terms = member.forms.flatMap(({ id, name }) => [name, index[id].nameZh, index[id].nameEn, formNames[id] || '']);
   return { ...member, modes, priority: data.priority.rows[member.key], text: [...terms, index[member.key].nameZh, index[member.key].nameEn].join(' ').toLowerCase() };
 });
+const { box, error: boxError } = useBox();
+const hideDone = ref(false);
+const training = computed(() => box.value ? coreTraining(roster, box.value.mons) : null);
 const endgame = roster.filter(m => m.role === 'endgame').sort((a, b) => b.modes.length - a.modes.length || b.forms.length - a.forms.length || a.key - b.key);
 const battles = roster.filter(m => m.role === 'battle').sort((a, b) => Number(b.outside) - Number(a.outside));
 const gates = roster.filter(m => m.role === 'gate');
@@ -107,11 +113,12 @@ function selectPool(next: Filter) {
 }
 function reset() {
   selectPool('all');
+  hideDone.value = false;
   rarity.value = 'any';
   sort.value = 'overall';
   query.value = '';
 }
-const sections = computed(() => {
+const matches = computed(() => {
   const search = query.value.trim().toLowerCase();
   const id = /^#?\d+$/.test(search) ? Number(search.replace('#', '')) : null;
   const groups = [
@@ -126,10 +133,17 @@ const sections = computed(() => {
       if (!member.forms.some(form => form.elite.length)) return false;
     } else if (sort.value !== 'overall' && !member.priority[sort.value]) return false;
     return id === null ? member.text.includes(search) : member.key === id || member.forms.some(form => form.id === id);
-  }).map(member => ({ ...member, score: priorityScore(member.priority, sort.value, weights.value) }))
+  }).map(member => ({ ...member, status: training.value?.get(member.key), score: priorityScore(member.priority, sort.value, weights.value) }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
   })).filter(group => group.rows.length);
 });
+const matchingCount = computed(() => matches.value.reduce((n, group) => n + group.rows.length, 0));
+const completed = computed(() => matches.value.reduce((n, group) =>
+  n + group.rows.filter(m => m.status?.done).length, 0));
+const sections = computed(() => hideDone.value && training.value
+  ? matches.value.map(group => ({ ...group, rows: group.rows.filter(m => !m.status.done) }))
+      .filter(group => group.rows.length)
+  : matches.value);
 const total = computed(() => sections.value.reduce((count, section) => count + section.rows.length, 0));
 </script>
 
@@ -155,10 +169,27 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <input v-model="query" type="search" class="pc-input" :placeholder="t('搜索名称或编号', 'Name or ID')"
         :aria-label="t('搜索名称或编号', 'Search name or ID')" />
     </div>
+    <div v-if="training" class="box-progress">
+      <a :href="withBase(localePath('/tools/box'))">{{ t('我的 Box', 'My Box') }} →</a>
+      <span role="status">{{ t('已完成', 'Complete') }} <strong>{{ completed }} / {{ matchingCount }}</strong></span>
+      <progress :value="completed" :max="matchingCount || 1" :aria-label="t('养成进度', 'Training progress')" />
+      <label><input type="checkbox" v-model="hideDone" /> {{ t('隐藏已完成', 'Hide completed') }}</label>
+      <details class="criteria">
+        <summary>{{ t('养成标准', 'Training goals') }}</summary>
+        <p>{{ t('终局出战需要同一只达到 Lv.100、R5，主攻口味加成达到 20%。物攻较高练辣，否则练涩。卡片显示当前加成。普通色和异色取进度更高的一只，★ 表示异色。普通超级进化和本体共用进度。',
+          'Endgame requires Lv. 100, R5 and a 20% boost to the stronger attack (SpA on ties). Cards show the current bonus. The closest individual of either color counts, including regular Mega forms. ★ marks a Shiny.') }}</p>
+        <p>{{ t('前置出战按 Lv.100 和卡片要求的颜色、阶级与口味判断。持有或带队只检查 Box 中是否有该成员，不代表已完成解锁任务。',
+          'Unlock battlers need Lv. 100 and the listed color, rank and taste. Ownership checks only confirm a Box entry, not quest completion.') }}</p>
+      </details>
+    </div>
+    <div v-else class="box-link">
+      <span v-if="boxError" role="alert">{{ boxError }}</span>
+      <a :href="withBase(localePath('/tools/box'))">{{ t('导入我的 Box，查看养成进度', 'Import My Box to track training') }} →</a>
+    </div>
     <div class="scope">
       <a class="ledger" :href="withBase(localePath('/guide/core-pokemon-pools'))">{{ t('对照形态与获取条件', 'Forms and unlock requirements') }} →</a>
       <span role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
-      <button v-if="query || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
+      <button v-if="(training && hideDone) || query || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
         {{ t('重置筛选', 'Reset filters') }}
       </button>
       <details class="rules scoring">
@@ -200,7 +231,11 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       {{ t('请至少为一种玩法设置权重。', 'Assign weight to at least one mode.') }}
       <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复默认权重', 'Restore default weights') }}</button>
     </div>
-    <div v-if="!total" role="status" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
+    <div v-if="!total && matchingCount" role="status" class="empty">
+      {{ t('当前筛选下的成员都已完成。', 'All matching members are complete.') }}
+      <button class="reset" type="button" @click="hideDone = false">{{ t('显示已完成', 'Show completed') }}</button>
+    </div>
+    <div v-else-if="!total" role="status" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
     <section v-for="group in sections" :key="group.title" :aria-label="group.title">
       <div class="pc-section-title" role="heading" aria-level="2">
         <span>{{ group.title }} <strong>{{ group.rows.length }}</strong></span>
@@ -209,7 +244,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <p v-if="group.rows.some(m => m.key === 226)" class="risk">
         {{ t('异色巨翅飞鱼队捕获异色原始固拉多时，4,096 次试验中获胜 287 次、捕获 4 次。准备多次重试。', 'Against Shiny Primal Groudon, the Shiny Mantine team won 287 times and made 4 catches in 4,096 attempts. Plan for retries.') }}
       </p>
-      <div class="member-grid" :class="{ prerequisites: group.rows[0].role !== 'endgame' }">
+      <div class="member-grid" :class="{ tracked: training, prerequisites: group.rows[0].role !== 'endgame' }">
         <div v-for="(m, pos) in group.rows" :key="m.key" class="member" :class="{ shared: m.forms.length > 1 }">
           <div class="member-forms">
             <span v-if="m.forms.length > 1" class="shared-note">{{ t('共用个体', 'Shared') }}</span>
@@ -217,7 +252,10 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               :style="{ '--type': types[index[form.id].types[0]].color }">
               <button type="button" class="dex-link" @click="openQuickDex(form.id)"
                 :aria-label="tf('查看{name}图鉴', 'View {name} in Pokédex', { name: name(form) })">
-                <span class="number">#{{ form.id }}</span>
+                <span class="number">#{{ form.id }}
+                  <span v-if="m.status?.shiny && !m.status.missing" class="shiny-mark"
+                    role="img" :aria-label="t('异色', 'Shiny')" :title="t('异色', 'Shiny')">★</span>
+                </span>
                 <span v-if="m.outside" class="outside">{{ t('起始池外', 'Not in start') }}</span>
                 <span class="sprite"><img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" /></span>
                 <span class="name">{{ name(form) }}</span>
@@ -240,6 +278,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               </button>
             </div>
           </div>
+          <CoreTrainingStatus v-if="m.status" :status="m.status" :gate="m.role === 'gate'" />
           <button v-if="m.score !== null" type="button" class="score" aria-haspopup="dialog"
             :aria-label="name(m.forms[0]) + ' · ' + localize(labels[sort]) + ' ' + m.score.toFixed(1)"
             @click="showScores(m)">
@@ -312,6 +351,23 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 
 <style scoped>
 .core-growth { font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.box-progress, .box-link {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  margin: 12px 0; font-size: 14px;
+}
+.box-progress a, .box-link a, .criteria summary { color: var(--accent); font-weight: 650; }
+.box-progress progress { width: 120px; height: 8px; accent-color: var(--accent); }
+.box-progress label { display: flex; gap: 7px; align-items: center; font-weight: 650; cursor: pointer; }
+.box-progress input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+.box-progress .criteria { padding: 0; margin: 0 0 0 auto; font-size: 13px; }
+.criteria summary { cursor: pointer; }
+.criteria[open] { width: 100%; }
+.criteria p { margin: 6px 0; line-height: 1.6; }
+@media (max-width: 640px) {
+  .box-progress progress { display: none; }
+  .box-progress { gap: 6px 12px; }
+  .box-progress label { min-height: 34px; }
+}
 .controls, .scope { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .controls { background: var(--tint); border: 1px solid var(--keyline); border-radius: var(--pc-r-lg); padding: 10px; }
 .controls .pc-input { min-width: 130px; max-width: none; flex: 1 1 160px; }
@@ -374,6 +430,12 @@ section + section { margin-top: 26px; }
   background: var(--pc-card-bg);
   box-shadow: 0 2px var(--pc-border);
 }
+/* Align progress and score rows even when several tasks remain on one card. */
+@supports (grid-template-rows: subgrid) {
+  .tracked.member-grid { row-gap: 0; }
+  .tracked .member { display: grid; grid-template-rows: subgrid; grid-row: span 3; margin-bottom: 10px; }
+}
+.shiny-mark { color: var(--vp-c-warning-1); }
 .member-forms { display: flex; position: relative; flex: 1; }
 .shared { grid-column: span 2; border-color: var(--keyline); }
 .shared-note {

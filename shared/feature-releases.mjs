@@ -160,6 +160,7 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('1.3.0','2026-12-22','按我的 Box 标出已完成、未持有及待升级、升阶或升味的成员。可隐藏已完成成员。','Use My Box to see completed, missing and unfinished members. Check remaining levels, ranks and taste boosts or hide completed members.'),
     entry('1.2.0','2026-12-22','保留 v0.6.252 实测收益、稀有度筛选和自定义权重，结合新版精英挑战与异色抓捕记录。','Combine v0.6.252 training measurements, rarity filters and custom weights with updated Elite and Shiny capture records.'),
     entry('1.1.0','2026-12-22','按终局出战、前置出战和仅需持有筛选成员，核对所需形态和培养条件。','Filter by endgame battles, prerequisite battles or ownership only, then check forms and training requirements.'),
     entry('1.0.0','2026-12-19','列出核心成员的出战形态、适用玩法与进阶要求。','Review forms, activities and rank requirements for core team members.')
