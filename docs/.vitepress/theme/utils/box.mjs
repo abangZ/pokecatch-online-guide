@@ -1,39 +1,11 @@
+import {pickBox} from '../../../../shared/box-export.mjs';
 import rules from '../../data/box-rules.json' with {type:'json'};
 import targets from '../../data/win-targets.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
 
 export const boxKey='pokecatch-guide:box:v1';
 
-// Also runs inside the user's game tab as a bookmark. Keep it self-contained.
-// A game save never leaves that tab when using the bookmark.
-export function pickBox(s){
-  const mons=[];
-  const stats=['atk','spa','def','spd','spe'];
-  function add(m,source){
-    const reg=m.reg==='kanto2'?'johto':m.reg||'kanto';
-    const up={};
-    for(const k of stats)if(m.taste?.up?.[k])up[k]=Number(m.taste.up[k]);
-    mons.push({id:Number(m.id),level:Number(m.level),rank:Number(m.rank??0),shiny:!!m.shiny,
-      source,away:reg===s.link?.to,up,h:stats.includes(m.taste?.h)?m.taste.h:'',
-      ban:(m.ban??[]).filter(k=>/^[a-z0-9-]+$/.test(k)&&typeof k==='string')});
-  }
-  for(const m of s.mons)add(m,'box');
-  for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
-  for(const item of s.pension?.mons??[])add(item.mon,'daycare');
-  const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
-  // Retain capacity and progression only. A fresh day never needs the send log.
-  const under=s.under;
-  const underground=under&&{
-    extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
-    best:under.best??0
-  };
-  // A running factory stores the source UID. Keep only original Box offsets.
-  const run=s.candy?.run;
-  const factoryIndices=run&&s.mons.flatMap((m,i)=>
-    m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
-  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,
-    linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
-}
+export {pickBox};
 
 function downloadBox(select){
   if(location.origin!=='https://pokecatch-online.app')return alert('请在游戏页使用 / Open the game first');
@@ -52,7 +24,10 @@ const check=ok=>{if(!ok)throw new RangeError('Invalid Box file');};
 const stat=k=>['atk','spa','def','spd','spe'].includes(k);
 const int=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
 export function parseBox(text){
-  const input=JSON.parse(text);
+  const file=JSON.parse(text);
+  const raw=file?.pokecatch===1?file.save:file;
+  const input=raw?.fmt===2 && raw.format===undefined?pickBox(raw):raw;
+  check(input?.fmt===undefined);
   check(input && Array.isArray(input.mons) && (input.mons.length||input.under?.slots?.length||input.pension?.mons?.length));
   if(input.format===undefined){
     // Project raw saves only. A truncated export would lose its source and away flags.

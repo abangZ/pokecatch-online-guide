@@ -16,7 +16,8 @@ function condition(edge, arrival) {
 }
 
 function compare(a, b) {
-  return b.gain - a.gain || a.extra - b.extra || a.steps.length - b.steps.length ||
+  return b.gain - a.gain || b.upgrades - a.upgrades || b.progress - a.progress ||
+    tiers.indexOf(a.tier) - tiers.indexOf(b.tier) || a.extra - b.extra || a.steps.length - b.steps.length ||
     a.level - b.level || a.id - b.id;
 }
 
@@ -37,7 +38,7 @@ export function createTradeDex(list, grid) {
   function readShinies(text) {
     if (!text) return new Set();
     let ids;
-    try { ids = JSON.parse(text); } catch { return new Set(); }
+    try { ids = Array.isArray(text) ? text : JSON.parse(text); } catch { return new Set(); }
     if (!Array.isArray(ids)) return new Set();
     return new Set(ids.filter(Number.isInteger).map(baseId).filter(id => species.has(id)));
   }
@@ -63,25 +64,46 @@ export function createTradeDex(list, grid) {
     return { tier: mon.rarity, paths: routes(mon, [{ id }], 0, 0) };
   });
 
+  function standings(known) {
+    return regions.map(({key, ids, total}) => {
+      const count = ids.filter(id => known.has(id)).length;
+      const {bonus, next} = bonusProgress(count, total);
+      return {key, total, count, bonus, missing: next === null ? 0 : next - count};
+    });
+  }
+
   function rank(region, tier, known) {
+    const need = new Map(standings(known).map(r => [r.key, r.missing]));
     const picks = [];
     for (const target of targets) {
-      if (target.tier !== tier) continue;
+      if (tier !== 'all' && target.tier !== tier) continue;
       let best;
       for (const path of target.paths) {
-        // On-arrival evolution precedes collection. Don't promise the unevolved entry,
-        // or infer that a registered evolution is still in the player's possession.
-        const added = path.steps.slice(path.steps[1]?.arrival ? 1 : 0).map(s => s.id)
-          .filter(id => byId.get(id).region === region && !known.has(id));
+        // The game registers the original before a Link Cable trade evolution.
+        // Score one attainable branch, including each region it contributes to.
+        const added = path.steps.map(s => s.id).filter(id =>
+          !known.has(id) && (region === 'all' || byId.get(id).region === region));
         if (!added.length) continue;
-        const option = { ...path, added, gain: added.length };
+        const gains = {};
+        for (const id of added) {
+          const key = byId.get(id).region;
+          gains[key] = (gains[key] ?? 0) + 1;
+        }
+        let upgrades = 0, progress = 0;
+        for (const [key, gain] of Object.entries(gains)) {
+          const missing = need.get(key);
+          if (gain >= missing) upgrades++;
+          // Favor the closest single threshold over spreading the same gain thinly.
+          progress = Math.max(progress, Math.min(1, gain / missing));
+        }
+        const option = { ...path, tier: target.tier, added, gain: added.length, gains, upgrades, progress };
         if (!best || compare(option, best) < 0) best = option;
       }
       if (best) picks.push(best);
     }
     return picks.sort(compare);
   }
-  return { regions, byId, readShinies, rank };
+  return { regions, byId, readShinies, rank, standings };
 }
 
 export function bonusProgress(count, total) {

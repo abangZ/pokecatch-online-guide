@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createTradeDex, bonusProgress, tiers } from '../docs/.vitepress/theme/utils/shinyTrade.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL(`../docs/.vitepress/data/${name}.json`, import.meta.url)));
-const { regions, byId, readShinies, rank } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
+const { regions, byId, readShinies, rank, standings } = createTradeDex(data('pokedex-full').list, data('pokedex-grid'));
 const target = (id, area, known = []) => rank(area, byId.get(id).rarity, new Set(known)).find(p => p.id === id);
 
 test('regional denominators, thresholds, eligibility and full Dex', () => {
@@ -49,9 +49,24 @@ test('one branch, no other-region credit, timed items and forms', () => {
 });
 
 test('arrival trade evolution is distinct from using an item later or bringing a partner', () => {
-  assert.deepEqual(target(64,'kanto').added, [65]);
+  assert.deepEqual(target(64,'kanto').added, [64,65]);
   assert.ok(target(64,'kanto').steps[1].arrival);
-  assert.equal(target(64,'kanto',[65]), undefined);
+  assert.deepEqual(target(64,'kanto',[65]).added, [64]);
+  assert.deepEqual(target(710,'kalos').added, [710,711]);
   assert.equal(target(63,'kanto').steps[2].via.en, 'Link Cable');
   assert.match(target(588,'unova').steps[1].via.en, /Shelmet/);
+});
+
+test('all regions credit one branch, combine cross-region gains and prefer a bonus at equal gain', () => {
+  const known = readShinies(regions[1].ids.filter(i => ![187,188,189].includes(i)).slice(0,44));
+  const choices = rank('all', 'all', known);
+  assert.equal(choices[0].id, 187);
+  assert.equal(choices[0].upgrades, 1);
+  assert.equal(standings(known)[1].missing, 3);
+  assert.equal(new Set(choices.map(p => p.id)).size, choices.length);
+  assert.deepEqual(choices.find(p => p.id === 406).gains, {sinnoh: 2, hoenn: 1});
+  assert.equal(choices.find(p => p.id === 133).gain, 2);
+  assert.ok(rank('all', 'rare', known).every(p => p.tier === 'rare'));
+  assert.equal(rank('all', 'all', new Set(regions.flatMap(r => r.ids))).length, 0);
+  assert.deepEqual(readShinies([66603,666,20101,610,151]), new Set([666,201]));
 });

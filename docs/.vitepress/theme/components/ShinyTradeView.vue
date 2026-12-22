@@ -8,21 +8,29 @@ import { rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
 import { formatDexNum, readDexStorage, writeDexStorage } from '../utils/dexProgress';
+import { useBox } from '../utils/useBox';
+import ShinyRegions from './ShinyRegions.vue';
 import { bonusProgress, createTradeDex, shinyKey, tiers } from '../utils/shinyTrade.mjs';
 
 const { isEn, regionName, t, localePath } = useLocale();
-const { regions, byId, rank, readShinies } = createTradeDex(dex.list, grid);
-const regionIndex = ref(0);
-const region = computed(() => regions[regionIndex.value]);
-const area = computed(() => regionName(region.value.key));
-const tier = ref(tiers[0]);
+const { regions, byId, rank, standings, readShinies } = createTradeDex(dex.list, grid);
+const { box, error } = useBox();
+const manual = ref(new Set());
+const useManual = ref(false);
+const fromBox = computed(() => box.value && !useManual.value);
+const known = computed(() => fromBox.value ? readShinies(box.value.shinyDex) : manual.value);
+const totals = computed(() => standings(known.value));
+const all = { key: 'all', ids: regions.flatMap(r => r.ids) };
+const regionIndex = ref(-1);
+const region = computed(() => regions[regionIndex.value] ?? all);
+const area = computed(() => region.value === all ? t('全地区', 'All regions') : regionName(region.value.key));
+const tier = ref('all');
 // Base posting fees and daily limits shown in TradeMarketRules (regional multiplier 1).
 const terms = {
   common: { fee: '75,000', quota: '2–5' },
   uncommon: { fee: '300,000', quota: '2' },
   rare: { fee: '1,125,000', quota: '1' }
 };
-const known = ref(new Set());
 const editing = ref(false);
 const query = ref('');
 const saved = ref(true);
@@ -53,9 +61,9 @@ const pageStart = computed(() => (page.value - 1) * pageSize);
 const visiblePicks = computed(() => activeGroup.value?.rows.slice(pageStart.value, pageStart.value + pageSize) ?? []);
 const pick = computed(() => visiblePicks.value[selected.value] ?? visiblePicks.value[0]);
 const count = computed(() => region.value.ids.filter(id => known.value.has(id)).length);
-const progress = computed(() => bonusProgress(count.value, region.value.total));
+const progress = computed(() => bonusProgress(count.value, region.value.ids.length));
 const afterCount = computed(() => count.value + (pick.value?.gain ?? 0));
-const afterBonus = computed(() => bonusProgress(afterCount.value, region.value.total).bonus);
+const afterBonus = computed(() => bonusProgress(afterCount.value, region.value.ids.length).bonus);
 const missing = computed(() => (progress.value.next ?? count.value) - count.value);
 function resetPicks(gain = null) {
   preferredGain.value = gain;
@@ -83,10 +91,9 @@ async function choose(index) {
 }
 // A route can pass through a different region or an already registered species.
 function stepCredit(route, step) {
-  if (route.added.includes(step.id)) return area.value + ' +1';
-  if (step.id === route.id && route.steps[1]?.arrival) return t('进化后才登记', 'Evolves before registration');
   const home = byId.get(step.id).region;
-  if (home !== region.value.key) return regionName(home);
+  if (route.added.includes(step.id)) return regionName(home) + ' +1';
+  if (region.value !== all && home !== region.value.key) return regionName(home);
   return known.value.has(step.id) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
 }
 const lookup = computed(() => {
@@ -101,7 +108,7 @@ function name(id) {
   return t(m.nameZh, m.nameEn);
 }
 function toggle(id) {
-  const set = known.value;
+  const set = manual.value;
   if (set.has(id)) set.delete(id);
   else set.add(id);
   resetPicks();
@@ -110,33 +117,44 @@ function toggle(id) {
   saved.value = readDexStorage(shinyKey) === value;
 }
 watch([regionIndex, tier], () => { resetPicks(); query.value = ''; });
-onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
+watch(box, () => { useManual.value = false; });
+watch([fromBox, box], () => { editing.value = false; resetPicks(); });
+onMounted(() => { manual.value = readShinies(readDexStorage(shinyKey)); });
 </script>
 
 <template>
   <div class="trades">
+    <div class="line source">
+      <strong>{{ fromBox ? t('我的 Box', 'My Box') : t('手动图鉴', 'Manual Dex') }} · {{ known.size }} / {{ all.ids.length }}</strong>
+      <button v-if="box" type="button" @click="useManual = !useManual">
+        {{ fromBox ? t('切到手动记录', 'Use manual entries') : t('使用我的 Box', 'Use My Box') }}
+      </button>
+      <a :href="withBase(localePath('/tools/box'))">{{ box ? t('更新 Box', 'Update Box') : t('导入存档', 'Import save') }} →</a>
+    </div>
+    <p v-if="error" role="alert">{{ error }}</p>
     <div class="filters">
       <div class="pc-seg" role="group" :aria-label="t('换入稀有度', 'Trade rarity')">
-        <button v-for="key in tiers" :key="key" class="pc-seg-btn" :class="{ active: tier === key }"
-          :aria-pressed="tier === key" @click="tier = key">{{ rarityLabel(key, isEn) }}</button>
+        <button v-for="key in ['all', ...tiers]" :key="key" class="pc-seg-btn" :class="{ active: tier === key }"
+          :aria-pressed="tier === key" @click="tier = key">{{ key === 'all' ? t('全部', 'All') : rarityLabel(key, isEn) }}</button>
       </div>
       <label class="region">{{ t('目标地区', 'Target region') }}
         <select v-model="regionIndex" class="pc-select">
+          <option :value="-1">{{ t('全地区', 'All regions') }}</option>
           <option v-for="(r, i) in regions" :key="r.key" :value="i">{{ regionName(r.key) }}</option>
         </select>
       </label>
-      <button ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
+      <button v-if="!fromBox" ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
         {{ editing ? t('完成', 'Done') : t('勾选已有异色', 'Edit Shiny Dex') }}
       </button>
     </div>
 
     <div v-if="editing" class="editor pc-panel" @keydown.esc="toggleEditor">
       <div class="line">
-        <strong>{{ t(`${area}已有异色`, `${area} Shinies`) }} · {{ count }}/{{ region.total }}</strong>
+        <strong>{{ t(`${area}已有异色`, `${area} Shinies`) }} · {{ count }}/{{ region.ids.length }}</strong>
         <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
           :placeholder="t('名称或编号', 'Name or number')" />
       </div>
-      <p class="edit-note">{{ t('只勾选已登记的异色。勾选保存在本浏览器，不会读取游戏存档。', 'Mark registered Shinies here. This list stays in this browser and does not read your game save.') }}</p>
+      <p class="edit-note">{{ t('手动记录独立保存在此浏览器，不会覆盖 Box。', 'Manual entries stay in this browser separately from My Box.') }}</p>
       <div class="checklist" :key="region.key">
         <label v-for="id in lookup" :key="id">
           <input type="checkbox" :checked="known.has(id)" @change="toggle(id)" />
@@ -153,9 +171,9 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
       <template v-if="pick">
         <div class="line headline">
           <div>{{ pick === picks[0] ? t('优先换入', 'First pick') : t('换入', 'Trade for') }}
-            <strong>{{ name(pick.id) }}</strong> <small>#{{ formatDexNum(byId.get(pick.id)) }}</small>
+            <strong>{{ name(pick.id) }}</strong> <small>#{{ formatDexNum(byId.get(pick.id)) }} · {{ rarityLabel(pick.tier, isEn) }}</small>
           </div>
-          <div class="gain">{{ t(`${area}图鉴`, `${area} Dex gain`) }} <strong>+{{ pick.gain }}</strong></div>
+          <div class="gain">{{ region === all ? t('总新增', 'Total gain') : t(`${area}图鉴`, `${area} Dex gain`) }} <strong>+{{ pick.gain }}</strong></div>
         </div>
         <div class="trade-body">
           <div class="route" :class="{ long: pick.steps.some(s => s.via && (isEn ? s.via.en : s.via.zh).length > (isEn ? 9 : 5)) }">
@@ -166,31 +184,32 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
               <button class="mon" @click="openQuickDex(step.id)">
                 <img :src="pokemonSpriteUrl(step.id)" alt="" width="88" height="88" />
                 <span>{{ name(step.id) }}</span>
-                <small v-if="pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(step.id) }">{{ stepCredit(pick, step) }}</small>
+                <small v-if="region === all || pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(step.id) }">{{ stepCredit(pick, step) }}</small>
               </button>
             </template>
           </div>
           <div class="requirements">
             <span>{{ t('先登记目标形态或本体的普通色，再用同档异色交换。', 'Register the regular target form or its base first. Offer a Shiny of the same rarity.') }}</span>
             <div class="terms">
-              <span>{{ t('手续费', 'Fee') }} <b>{{ terms[tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
-              <span>{{ t('本档日限', 'Daily limit') }} <b>{{ terms[tier].quota }}</b>{{ t(' 次', '') }}</span>
+              <span>{{ t('手续费', 'Fee') }} <b>{{ terms[pick.tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
+              <span>{{ t('本档日限', 'Daily limit') }} <b>{{ terms[pick.tier].quota }}</b>{{ t(' 次', '') }}</span>
             </div>
           </div>
         </div>
       </template>
       <div v-else class="empty">
-        {{ !progress.next ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`)
+        {{ count === region.ids.length ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`)
           : t('这一档没有可补的图鉴，试试其他稀有度。', 'No new entries in this tier. Try another rarity.') }}
       </div>
-      <div class="progress">
+      <ShinyRegions v-if="region === all" :rows="totals" :gains="pick?.gains ?? {}" @select="regionIndex = $event" />
+      <div v-else class="progress">
         <div class="line">
-          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`) }}　{{ count }}<template v-if="pick"> → {{ afterCount }}</template> / {{ region.total }}</strong>
+          <strong>{{ t(`${area}异色图鉴`, `${area} Shiny Dex`) }}　{{ count }}<template v-if="pick"> → {{ afterCount }}</template> / {{ region.ids.length }}</strong>
           <span>{{ t('异色属性加成', 'Shiny stat bonus') }} <b>+{{ progress.bonus }}%<template v-if="afterBonus > progress.bonus"> → +{{ afterBonus }}%</template></b></span>
         </div>
         <div class="bar" aria-hidden="true">
-          <div :style="{ width: count / region.total * 100 + '%' }"></div>
-          <div v-if="pick" class="projected" :style="{ width: pick.gain / region.total * 100 + '%' }"></div>
+          <div :style="{ width: count / region.ids.length * 100 + '%' }"></div>
+          <div v-if="pick" class="projected" :style="{ width: pick.gain / region.ids.length * 100 + '%' }"></div>
         </div>
         <div class="line next" v-if="progress.next">
           <span>{{ t(`集满 ${progress.next} 种达 +${progress.bonus + 2}%`, `+${progress.bonus + 2}% at ${progress.next} entries`) }}</span>
@@ -205,13 +224,13 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
         <li>{{ t('先确认双方地区和形态可交换。目标普通色登记过即可，只有其他变体的记录不算。异色百变怪不能交换。', 'Check both regions and forms. You only need its regular Dex entry, even if you no longer own it. Another variant alone does not qualify. Shiny Ditto cannot be traded.') }}</li>
         <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.') }}</li>
         <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.') }}</li>
-        <li>{{ t('换入即进化的只登记到手形态。超出家族容量时可能转为经验，无法继续进化。只计算当前地区沿所选路线新增的图鉴。', 'Trade evolution credits only the form you receive. A full family may turn the Pokémon into XP, blocking later evolutions. Only new entries in the selected region count.') }}</li>
+        <li>{{ t('交换触发进化时先登记原种，再登记进化形态。家族容量已满时可能转为经验。分支只计算一条路线，单区模式只计选中地区。', 'Trade evolution registers the original first. A full family can convert a trade to XP. Only one branch counts, limited to the chosen region when filtered.') }}</li>
       </ul>
       <a :href="withBase(localePath('/reference/trade-market'))">{{ t('查看交易市场与需求', 'Check market demand') }} →</a>
     </details>
-    <section v-if="picks.length" ref="comparison" tabindex="-1" class="compare" :aria-label="t('同档推荐', 'Same-tier picks')">
+    <section v-if="picks.length" ref="comparison" tabindex="-1" class="compare" :aria-label="t('交换优先级', 'Trade priorities')">
       <div class="compare-head">
-        <strong class="pc-section-title">{{ t('同档推荐', 'Same-tier picks') }}</strong>
+        <strong class="pc-section-title">{{ t('交换优先级', 'Trade priorities') }}</strong>
         <div class="pc-seg gain-switch" role="group" :aria-label="t('新增图鉴种数', 'New Dex entries')">
           <button v-for="group in groups" :key="group.gain" type="button" class="pc-seg-btn"
             :class="{ active: activeGroup?.gain === group.gain }" :disabled="!group.rows.length"
@@ -221,17 +240,22 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
           </button>
         </div>
       </div>
+      <p class="edit-note">{{ t('先看新增种数，再看能升档的地区数、单区补齐下一档的比例、稀有度和进化难度。各行独立计算。', 'Ranked by new entries, regional bonuses reached, best share of a regional gap closed, rarity and evolution effort. Each route is evaluated separately.') }}</p>
       <div class="pick-list">
         <button v-for="(option, i) in visiblePicks" :key="option.id" type="button" class="pick-row"
           :aria-pressed="pick?.id === option.id" @click="choose(i)">
-          <span class="sequence">{{ pageStart + i + 1 }}</span>
+          <span class="order">
+            <b>{{ pageStart + i + 1 }}</b>
+            <small>{{ rarityLabel(option.tier, isEn) }}</small>
+            <small v-if="option.upgrades" class="credited">{{ t('升档', 'Bonus') }}</small>
+          </span>
           <span class="mini-route">
             <template v-for="(step, j) in option.steps" :key="step.id">
               <span v-if="j" aria-hidden="true" class="arrow">→</span>
               <span class="mini-mon" :class="{ start: !j }">
                 <img :src="pokemonSpriteUrl(step.id)" width="64" height="64" alt="" loading="lazy" />
                 <span>{{ name(step.id) }}</span>
-                <small v-if="option.gain !== option.steps.length" :class="{ credited: option.added.includes(step.id) }">{{ stepCredit(option, step) }}</small>
+                <small v-if="region === all || option.gain !== option.steps.length" :class="{ credited: option.added.includes(step.id) }">{{ stepCredit(option, step) }}</small>
               </span>
             </template>
           </span>
@@ -255,6 +279,10 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 .trades .pc-select, .trades .pc-input { height: 40px; max-width: 100%; font-size: 14px; }
 .trades .pc-seg-btn { height: 36px; padding-inline: 12px; }
 .edit { color: var(--accent); margin-left: auto; font-weight: 700; min-height: 40px; }
+.source { margin-bottom: 14px; color: var(--vp-c-text-2); }
+.source button { margin-left: auto; color: var(--accent); }
+.order { display: grid; flex: none; justify-items: center; font-size: 14px; }
+.order small { font-size: 11px; color: var(--pc-muted); }
 .plan.pc-panel { margin: 12px 0 0; padding: 0; overflow: hidden; border-color: var(--keyline); }
 .headline { padding: 16px 22px 0; font-size: 15px; color: var(--pc-muted); }
 .headline strong { color: var(--vp-c-text-1); font-size: 22px; margin-left: 4px; font-weight: 800; }
@@ -315,8 +343,7 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
 }
 .pick-row:hover { background: var(--tint); }
 .pick-row[aria-pressed=true] { box-shadow: inset 3px 0 var(--accent); background: var(--tint); }
-.sequence { flex: none; width: 2em; font-size: 15px; font-weight: 650; color: var(--vp-c-text-2); text-align: center; }
-.pick-row[aria-pressed=true] .sequence, .pick-row[aria-pressed=true] .start { color: var(--accent); }
+.pick-row[aria-pressed=true] .order, .pick-row[aria-pressed=true] .start { color: var(--accent); }
 .mini-route { flex: 1; min-width: 0; align-items: flex-start; gap: 4px; }
 .mini-mon { min-width: 0; flex: 1; flex-direction: column; text-align: center; overflow-wrap: anywhere; color: var(--vp-c-text-1); }
 .mini-mon.start { font-weight: 750; }
@@ -347,7 +374,6 @@ onMounted(() => { known.value = readShinies(readDexStorage(shinyKey)); });
   .mini-route { gap: 1px; }
   .mini-mon img { width: 56px; height: 56px; }
   .arrow { line-height: 56px; font-size: 14px; }
-  .sequence { width: 1.7em; font-size: 14px; }
   .pick-pages { gap: 2px; }
   .pick-pages button { min-width: 30px; }
   .filters { gap: 8px; }

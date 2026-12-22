@@ -139,6 +139,11 @@ async function main() {
   const current = parseJson(readFileSync(archivePath, 'utf8'), 'daily-raids.json');
   const before = normalizeDays(current.days, pokedex, names, { allowOptional: ['kalos'] });
   if (values['load-archive']) {
+    // A new fork has only main until its first successful scheduled run.
+    if (!execFileSync('git', ['branch', '--remotes', '--list', 'origin/data/daily-raids'], { encoding: 'utf8' }).trim()) {
+      console.log('No raid archive branch yet. Using the bundled history.');
+      return;
+    }
     // Read a single blob. No workflow, script or dependency comes from the data branch.
     const ref = 'refs/remotes/origin/data/daily-raids:daily-raids.json';
     const raw = execFileSync('git', ['show', ref], { encoding: 'utf8' });

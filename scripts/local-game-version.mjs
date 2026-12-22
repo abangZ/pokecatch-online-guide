@@ -19,7 +19,8 @@ export function readLocalGameVersion() {
 }
 
 export function resolveGameVersion() {
-  return (readLocalGameVersion() || JSON.parse(readFileSync(snapshotFile, 'utf8'))).gameVersion;
+  // A fork can keep an older simulator cache alongside newer published data.
+  return ((process.env.LOCAL_GAME_CACHE_DIR && readLocalGameVersion()) || JSON.parse(readFileSync(snapshotFile, 'utf8'))).gameVersion;
 }
 
 // Refresh the checked-in fallback before publishing from a cache-free CI checkout.

@@ -2,21 +2,28 @@
 
 基于 VitePress 构建的静态攻略站，数据由上层目录的模拟结果同步生成，不包含原版游戏脚本。
 
+## 我的 Box 与交换异色
+
+「我的 Box」接受游戏导出 JSON（包含 fmt 2 压缩存档）、本机存档 JSON 和精简 Box。也可从游戏助手点击「发送到攻略站」，在新标签页核对预览。确认后「交换异色」自动读取已登记的异色。手动勾选独立保存，切换来源不会改写 Box。
+
+全地区模式为每个换入目标选择一条可走的进化路线。先比较新增种数、可升档地区数和单区补齐下一档的最大比例，再比较稀有度和进化条件。各行独立计算，分支不叠加。仅估算图鉴收益，实际挂单、交换额度和进化道具以游戏为准。
+
 ## 本地开发
 
 ```bash
 npm install
-npm run sync   # 从 ../data 同步精简 JSON 与基础参考文档
 npm run dev    # 启动本地预览
 ```
 
 ## 构建静态产物
 
 ```bash
-npm run build:full
+npm run build
 ```
 
-构建输出位于 `docs/.vitepress/dist/`。
+构建输出位于 `docs/.vitepress/dist/`。默认使用仓库里的游戏版本。若要指向本地引擎，显式指定 `LOCAL_GAME_CACHE_DIR`。仅在具备完整模拟数据时使用 `npm run sync` 或 `npm run build:full`，它们会重新生成数据。
+
+本分支保留 v0.6.251 养成路线和 v0.6.252 核心评分。核心名单由上游 `corePools.data.ts` 提供，实测分数在 `corePriority.ts` 中按成员编号关联。书签和助手共用 `shared/box-export.mjs`，调整字段后需重新构建助手。
 
 ## 重算养成路线
 
@@ -53,6 +60,8 @@ GitHub Actions 负责保存历史记录并发布网站。无需登录游戏或�
 
 - 在 `raid_json` 中粘贴完整的 `raid_today` 响应或按日期分组的 JSON，可一次补录多天。
 - 在 `ids` 中按关都、城都、丰缘、神奥、合众、卡洛斯的顺序填写 6 个图鉴 ID 或宝可梦名称。也可以分别填写 `kanto` 到 `kalos`。
+
+首次部署时若 fork 还没有 `data/daily-raids` 分支，构建会使用仓库中的样本，首次运行更新工作流时建立独立归档。
 
 单日录入可填写 `date`，格式为 `YYYY-MM-DD`。留空时使用巴黎当天日期。数据有变化时，工作流只向 `data/daily-raids` 提交 `daily-raids.json`，再调用 Pages 部署。此分支只用于名单归档，不合入 `main`。名单无变化时跳过提交和部署。若归档已更新但部署失败，在 Actions 中对 `main` 手动运行 `Deploy Guide Site to GitHub Pages` 即可重发。
 

@@ -97,6 +97,7 @@ export const releases={
   ],
 
   'tools/box':[
+    entry('1.4.0','2026-12-22','支持游戏存档、压缩导出和助手传入的精简 Box。确认导入后同步异色交换推荐。','Preview game saves, packed exports and Box transfers from the helper. Confirm to update Shiny trade recommendations.'),
     entry('1.3.0','2026-12-22','手机上可复制完整的导出书签地址。若浏览器拒绝复制，可手动选取，并按安卓步骤在游戏页调用书签。','Copy the full export bookmark address on mobile or select it manually if clipboard access is blocked. Follow the Android steps to run the bookmark on the game page.'),
     entry('1.2.0','2026-12-22','配队方案保存在当前浏览器，每个玩法保留最近 3 组。重新导入或清空 Box 会同时移除旧方案。','This browser keeps the last three team plans per mode. Importing again or clearing My Box also removes your saved plans.'),
     entry('1.1.2','2026-12-22','区分待确认的文件和已导入的 Box，突出总数、异色数量、可上阵人数与自动替换设置。','Check whether an import is pending or saved, with clearer totals, shiny counts, available members and auto-switch settings.'),
@@ -159,10 +160,12 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('1.2.0','2026-12-22','保留 v0.6.252 实测收益、稀有度筛选和自定义权重，结合新版精英挑战与异色抓捕记录。','Combine v0.6.252 training measurements, rarity filters and custom weights with updated Elite and Shiny capture records.'),
     entry('1.1.0','2026-12-22','按终局出战、前置出战和仅需持有筛选成员，核对所需形态和培养条件。','Filter by endgame battles, prerequisite battles or ownership only, then check forms and training requirements.'),
     entry('1.0.0','2026-12-19','列出核心成员的出战形态、适用玩法与进阶要求。','Review forms, activities and rank requirements for core team members.')
   ],
   'guide/shiny-trade':[
+    entry('1.2.0','2026-12-22','根据我的 Box 或手动记录比较六区进化链，按新增种数和升档进度排序。交换进化计入原种和进化形态。','Compare evolution paths across six regions using My Box or manual entries. Rank by Dex gains and bonus progress. Trade evolutions credit both stages.'),
     entry('1.1.0','2026-12-22','按稀有度核对手续费和日限，预览兑换前后图鉴数量与下一档加成。','Check fees and daily limits by rarity, then preview Pokédex counts and progress toward the next bonus.'),
     entry('1.0.0','2026-12-19','按稀有度和地区图鉴增量选择交换目标。','Choose trades by rarity and regional Pokédex gains.')
   ],
@@ -175,6 +178,7 @@ export const releases={
     ...baseline('按资源需求查找挂机地点。','Compare locations for idle farming.')
   ],
   'guide/growth-route':[
+    entry('1.2.0','2026-12-22','沿用 v0.6.251 重算路线，按稀有度或进阶查看全路线养成结果。','Browse the v0.6.251 training route and group final results by rarity or rank.'),
     entry('1.1.0','2026-12-22','按章节查看当前行动、首战表现和每日真碎片，折算收益保留在明细里。','See the next action, first-battle results and actual daily shards for each chapter. Converted values remain in the breakdown.'),
     ...baseline('查看养成阶段和路线建议。','Review progression stages and route recommendations.')
   ],

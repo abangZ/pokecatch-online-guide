@@ -1,9 +1,10 @@
 <script setup>
-import {computed,nextTick,onMounted,ref,shallowRef,watch} from 'vue';
+import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef,watch} from 'vue';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {sideForSimulation} from '../utils/boxTeam/simulation.mjs';
 import {bookmark,parseBox,boxMembers} from '../utils/box.mjs';
+import {receiveBox} from '../utils/boxTransfer.mjs';
 import {useBox} from '../utils/useBox';
 import {findMembers} from '../utils/winSearch.mjs';
 import {towerRoster} from '../utils/winStats.mjs';
@@ -17,7 +18,12 @@ const {box,members,error,save}=useBox();
 const raw=ref(''),preview=shallowRef(null),notice=ref(''),file=ref(null),summary=ref(null);
 const query=ref(''),filter=ref('all'),limit=ref(48);
 const mobile=ref(false),copyState=ref(''),manualCopy=ref(null),address=ref(null);
+let stopTransfer;
+onUnmounted(()=>stopTransfer?.());
 onMounted(()=>{
+  stopTransfer=receiveBox(window,inspect,()=>{
+    notice.value=t('未收到助手数据，请在游戏中重新发送或导入下载的 Box。','Transfer timed out. Send again from the game or import a downloaded Box.');
+  });
   mobile.value=window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
 });
 function selectAddress(){
@@ -62,6 +68,7 @@ function showSummary(){
   nextTick(()=>summary.value?.focus());
 }
 async function inspect(input){
+  stopTransfer?.();
   notice.value='';preview.value=null;raw.value='';
   try{
     preview.value=parseBox(typeof input==='string'?input:await input.text());
@@ -108,6 +115,10 @@ function backup(){
       <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(members.length)}) }}</span>
     </div>
     <p v-if="notice||error" role="status" class="feedback">{{ error||notice }}</p>
+    <p v-if="box && !preview" class="trade-link">
+      <a :href="withBase(localePath('/guide/shiny-trade'))">{{ t('查看我的异色交换优先级','View my Shiny trade priorities') }} →</a>
+    </p>
+    <p v-else-if="!preview" class="privacy">{{ t('也可以在游戏助手中点击「发送到攻略站」，在这里核对后确认导入。','You can also send a Box from the game helper and confirm the preview here.') }}</p>
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
     <div v-if="!preview&&(box||error)" class="bar">
