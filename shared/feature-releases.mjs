@@ -160,6 +160,7 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('1.4.0','2026-12-22','非传说成员只计算异色个体。区分异色已持有、仅图鉴登记和未获得。修复达摩模式、清洗洛托姆的形态匹配，未养满的传说优先展示异色进度。','Only Shinies count for non-legendaries. Cards distinguish owned, previously logged and missing Shinies. Fixed Zen Mode and Wash Rotom matching. Unfinished legends prioritize Shiny progress.'),
     entry('1.3.0','2026-12-22','按我的 Box 标出已完成、未持有及待升级、升阶或升味的成员。可隐藏已完成成员。','Use My Box to see completed, missing and unfinished members. Check remaining levels, ranks and taste boosts or hide completed members.'),
     entry('1.2.0','2026-12-22','保留 v0.6.252 实测收益、稀有度筛选和自定义权重，结合新版精英挑战与异色抓捕记录。','Combine v0.6.252 training measurements, rarity filters and custom weights with updated Elite and Shiny capture records.'),
     entry('1.1.0','2026-12-22','按终局出战、前置出战和仅需持有筛选成员，核对所需形态和培养条件。','Filter by endgame battles, prerequisite battles or ownership only, then check forms and training requirements.'),

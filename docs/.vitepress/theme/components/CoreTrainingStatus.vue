@@ -6,10 +6,18 @@ const {t} = useLocale();
 
 <template>
   <div class="training" :class="{ done: status.done, missing: status.missing }">
-    <span v-if="status.missing">
-      {{ status.shiny === true ? t('缺异色', 'Need Shiny') : status.shiny === false ? t('缺普通色', 'Need regular') : t('未持有', 'Not owned') }}
+    <div class="shiny-state" :class="status.shinyState">
+      <template v-if="status.shinyState === 'owned'">★ {{ t('已有异色', 'Shiny owned') }}</template>
+      <template v-else-if="status.shinyState === 'registered'">★ {{ t('异色已登记，未持有', 'Shiny logged, not owned') }}</template>
+      <template v-else>☆ {{ t('未获异色', 'No Shiny yet') }}</template>
+    </div>
+    <template v-if="status.missing">
+      <span v-if="!status.shinyOnly">{{ t('未持有', 'Not owned') }}</span>
+    </template>
+    <span v-else-if="status.done">✓
+      {{ !status.shiny && status.shinyState === 'owned' ? t('普通色已完成', 'Regular complete')
+        : gate ? t('已持有', 'Owned') : t('已完成', 'Complete') }}
     </span>
-    <span v-else-if="status.done">✓ {{ gate ? t('已持有', 'Owned') : t('已完成', 'Complete') }}</span>
     <template v-else>
       <span v-if="status.level !== null">{{ t('升级', 'Level') }} {{ status.level }} → 100</span>
       <span v-if="status.rank !== null">{{ t('升阶', 'Rank') }} R{{ status.rank }} → R{{ status.target }}</span>
@@ -36,5 +44,7 @@ const {t} = useLocale();
 .training .taste { color: var(--vp-c-purple-1); background: var(--vp-c-purple-soft); }
 .done { background: var(--vp-c-green-soft); }
 .done span { color: var(--vp-c-green-1); background: none; font-size: 13px; }
-.missing span { color: var(--vp-c-text-2); background: var(--vp-c-default-soft); }
+.shiny-state { width: 100%; color: var(--vp-c-text-2); }
+.shiny-state.owned { color: var(--vp-c-warning-1); }
+.training.missing span { color: var(--vp-c-text-2); background: var(--vp-c-default-soft); }
 </style>

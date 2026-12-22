@@ -96,7 +96,7 @@ const roster = data.members.map(member => {
 });
 const { box, error: boxError } = useBox();
 const hideDone = ref(false);
-const training = computed(() => box.value ? coreTraining(roster, box.value.mons) : null);
+const training = computed(() => box.value ? coreTraining(roster, box.value.mons, box.value.shinyDex) : null);
 const endgame = roster.filter(m => m.role === 'endgame').sort((a, b) => b.modes.length - a.modes.length || b.forms.length - a.forms.length || a.key - b.key);
 const battles = roster.filter(m => m.role === 'battle').sort((a, b) => Number(b.outside) - Number(a.outside));
 const gates = roster.filter(m => m.role === 'gate');
@@ -176,10 +176,12 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <label><input type="checkbox" v-model="hideDone" /> {{ t('隐藏已完成', 'Hide completed') }}</label>
       <details class="criteria">
         <summary>{{ t('养成标准', 'Training goals') }}</summary>
-        <p>{{ t('终局出战需要同一只达到 Lv.100、R5，主攻口味加成达到 20%。物攻较高练辣，否则练涩。卡片显示当前加成。普通色和异色取进度更高的一只，★ 表示异色。普通超级进化和本体共用进度。',
-          'Endgame requires Lv. 100, R5 and a 20% boost to the stronger attack (SpA on ties). Cards show the current bonus. The closest individual of either color counts, including regular Mega forms. ★ marks a Shiny.') }}</p>
-        <p>{{ t('前置出战按 Lv.100 和卡片要求的颜色、阶级与口味判断。持有或带队只检查 Box 中是否有该成员，不代表已完成解锁任务。',
-          'Unlock battlers need Lv. 100 and the listed color, rank and taste. Ownership checks only confirm a Box entry, not quest completion.') }}</p>
+        <p>{{ t('所有池的非传说成员只看 Box 里的异色。图鉴登记过但已不持有的异色不计入完成。传说、幻之宝可梦及其独立形态两种颜色均可完成，未完成时优先显示异色进度。',
+          'Only owned Shinies count for non-legendaries in every pool. A Shiny Dex entry alone does not count. Legendary and Mythical Pokémon, including their separate forms, can qualify in either color. Unfinished cards prefer the Shiny.') }}</p>
+        <p>{{ t('终局出战需要同一只达到 Lv.100、R5，主攻口味加成达到 20%。物攻较高练辣，否则练涩。普通超级进化和本体共用进度。',
+          'Endgame requires one individual at Lv. 100, R5 and a 20% boost to the stronger attack (SpA on ties). Regular Mega forms share progress with their base form.') }}</p>
+        <p>{{ t('前置出战按 Lv.100 和卡片要求的阶级与口味判断。持有或带队只检查符合条件的个体，不代表已完成解锁任务。',
+          'Unlock battlers need Lv. 100 and the listed rank and taste. Ownership checks only confirm an eligible individual, not quest completion.') }}</p>
       </details>
     </div>
     <div v-else class="box-link">
@@ -252,10 +254,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
               :style="{ '--type': types[index[form.id].types[0]].color }">
               <button type="button" class="dex-link" @click="openQuickDex(form.id)"
                 :aria-label="tf('查看{name}图鉴', 'View {name} in Pokédex', { name: name(form) })">
-                <span class="number">#{{ form.id }}
-                  <span v-if="m.status?.shiny && !m.status.missing" class="shiny-mark"
-                    role="img" :aria-label="t('异色', 'Shiny')" :title="t('异色', 'Shiny')">★</span>
-                </span>
+                <span class="number">#{{ form.id }}</span>
                 <span v-if="m.outside" class="outside">{{ t('起始池外', 'Not in start') }}</span>
                 <span class="sprite"><img :src="pokemonSpriteUrl(form.id)" width="64" height="64" alt="" loading="lazy" /></span>
                 <span class="name">{{ name(form) }}</span>
@@ -268,7 +267,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
                     {{ localize(shortNames[mode]) }}
                   </span>
                 </span>
-                <span v-else class="purpose">{{ purpose(m) }}</span>
+                <span v-else class="purpose">{{ purpose(m, m.status?.shinyOnly) }}</span>
               </button>
               <button v-if="form.elite.length" type="button" class="battle-tag" aria-haspopup="dialog"
                 :aria-label="tf('查看{name}的{label}', 'View {name}: {label}', { name: name(form), label: stageLabel(form) })"
@@ -435,7 +434,6 @@ section + section { margin-top: 26px; }
   .tracked.member-grid { row-gap: 0; }
   .tracked .member { display: grid; grid-template-rows: subgrid; grid-row: span 3; margin-bottom: 10px; }
 }
-.shiny-mark { color: var(--vp-c-warning-1); }
 .member-forms { display: flex; position: relative; flex: 1; }
 .shared { grid-column: span 2; border-color: var(--keyline); }
 .shared-note {

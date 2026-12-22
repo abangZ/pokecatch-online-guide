@@ -3,10 +3,14 @@ import dex from '../../data/pokemon-index.json' with {type:'json'};
 import db from '../../data/win-rules.json' with {type:'json'};
 import {tasteBoost} from './winStats.mjs';
 
-// Keep independently caught legends (including Primal and Kyurem forms)
-// separate. Ordinary Megas and cosmetic variants can train as their base.
+const isLegend = id => dex[id].legendary || dex[id].mythical;
+
+// The Dex also groups distinct battle forms (Zen Mode, Wash Rotom) by species.
+// Only share reversible ordinary Megas and cosmetic variants in this roster.
 function trainingKey(id) {
-  return dex[id]?.legendary || dex[id]?.mythical ? id : rules.forms[id] ?? id;
+  const form = dex[id].formEn;
+  return !isLegend(id) && (form?.startsWith('Mega') || form === 'Female')
+    ? rules.forms[id] ?? id : id;
 }
 
 function goalFor({key, role, note}) {
@@ -15,8 +19,8 @@ function goalFor({key, role, note}) {
     const rank = Number(note.match(/R(\d+)/)?.[1]);
     if (!Number.isInteger(rank)) throw new Error('Missing battle rank for #' + key);
     return key === 226
-      ? {level: 100, rank, shiny: true, taste: 'spa', dislike: 'atk'}
-      : {level: 100, rank, shiny: false};
+      ? {level: 100, rank, taste: 'spa', dislike: 'atk'}
+      : {level: 100, rank};
   }
   // Same target as the core priority trials. Use the shared individual's stats.
   const {atk, spa} = db.stats[key].base;
@@ -39,9 +43,11 @@ function checkMon(mon, goal) {
   };
 }
 
-export function coreTraining(roster, mons) {
+export function coreTraining(roster, mons, shinyDex = []) {
   const byKey = new Map();
+  const registered = new Set(shinyDex.map(trainingKey));
   for (const mon of mons) {
+    if (!mon.shiny && !isLegend(mon.id)) continue;
     const key = trainingKey(mon.id);
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key).push(mon);
@@ -49,11 +55,13 @@ export function coreTraining(roster, mons) {
   return new Map(roster.map(member => {
     const goal = goalFor(member);
     const candidates = byKey.get(member.key) ?? [];
-    // Choose one actual individual, never combine rank and taste from two copies.
-    const best = candidates.filter(m => goal.shiny === undefined || m.shiny === goal.shiny)
-      .map(m => checkMon(m, goal))
-      .sort((a, b) => a.remaining - b.remaining || (b.rank ?? goal.rank) - (a.rank ?? goal.rank) ||
+    // A completed regular legend counts. Otherwise track the Shiny if owned.
+    const best = candidates.map(m => checkMon(m, goal))
+      .sort((a, b) => Number(b.done) - Number(a.done) || Number(b.shiny) - Number(a.shiny) ||
+        a.remaining - b.remaining || (b.rank ?? goal.rank) - (a.rank ?? goal.rank) ||
         b.points - a.points || (b.level ?? goal.level) - (a.level ?? goal.level))[0];
-    return [member.key, best ?? {done: false, missing: true, shiny: goal.shiny}];
+    const shinyState = candidates.some(m => m.shiny) ? 'owned' : registered.has(member.key) ? 'registered' : 'missing';
+    return [member.key, {shinyState, shinyOnly: !isLegend(member.key),
+      ...(best ?? {done: false, missing: true})}];
   }));
 }

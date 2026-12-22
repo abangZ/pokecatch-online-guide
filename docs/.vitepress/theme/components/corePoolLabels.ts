@@ -28,16 +28,19 @@ export function useCorePoolLabels() {
   function name(form: Form) {
     return isEn.value ? formNames[form.id] || pokeName(form.id) : form.name;
   }
-  function purpose(member: Member) {
+  function purpose(member: Member, shinyOnly?: boolean) {
+    if (shinyOnly && member.key === 132) return t('在培育屋孵蛋 50 次，解锁哲尔尼亚斯。',
+      'Hatch 50 eggs at the Day Care to unlock Xerneas.');
     if (member.role === 'gate') return isEn.value ? gateNotes[member.key] : member.note;
     if (member.key === 226) {
       return t('异色 R5，喜涩、嫌辣。用于原始固拉多异色捕获战。',
         'Shiny R5, likes Dry and dislikes Spicy. Used to catch Shiny Primal Groudon.');
     }
     const rank = member.note.match(/R\d+/)?.[0];
+    const color = shinyOnly ? t('异色 ', 'Shiny ') : shinyOnly === false ? '' : t('普通 ', 'Regular ');
     return member.note.includes('持有')
-      ? t(`普通 ${rank}，还需持有或带队解锁。`, `Regular ${rank}. Also required to unlock an encounter.`)
-      : t(`普通 ${rank}，仅出战。`, `Regular ${rank}. Battle only.`);
+      ? t(`${color}${rank}，还需持有或带队解锁。`, `${color}${rank}. Also required to unlock an encounter.`)
+      : t(`${color}${rank}，仅出战。`, `${color}${rank}. Battle only.`);
   }
   return { formNames, name, purpose };
 }
