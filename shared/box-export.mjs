@@ -1,6 +1,6 @@
 // Also runs inside the user's game tab as a bookmark. Keep it self-contained.
 // A game save never leaves that tab when using the bookmark.
-export function pickBox(s){
+export function pickBox(s, selectMega=megaSnapshot){
   // SaveWire fmt 2 packs the roster and Dex separately. Only project fields
   // required by the guide. Leave account, location and source UIDs behind.
   if(s.fmt===2){
@@ -37,6 +37,39 @@ export function pickBox(s){
   const run=s.candy?.run;
   const factoryIndices=run&&s.mons.flatMap((m,i)=>
     m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
-  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,
+  const mega=s.mega && selectMega({
+    ...s.mega, stoneDry:under?.stoneDry, opened:under?.opened?.[4], battles:s.stats?.battles,
+    tower:Math.max(s.tower?.top??0,s.tower?.best?.floor??0), coins:s.casino?.push?.mc,
+    kalos:s.adv ? s.adv.unlocked>100 || !!s.adv.badges?.includes('Maître Kalos') : null,
+    starter:s.adv?.gifts?.['starter-kanto-kalos'], labClaimed:!!s.adv?.gifts?.['gem-kanto-kalos'],
+    hatched:[false,true].map(color=>s.mons.some(m=>m.id===115 && !!m.shiny===color && m.egg))
+  });
+  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,...mega&&{mega},
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
+}
+
+// Shared by the bookmark, userscript and Box reader. Copy only the counters
+// needed for stone estimates. Preserve absent dry counters for legacy saves.
+export function megaSnapshot(m){
+  const keys=('venusaurite charizardite-x charizardite-y blastoisinite beedrillite pidgeotite alakazite slowbronite '+
+    'gengarite kangaskhanite pinsirite gyaradosite aerodactylite ampharosite steelixite scizorite heracronite '+
+    'houndoominite tyranitarite sceptilite blazikenite swampertite gardevoirite sablenite mawilite aggronite '+
+    'medichamite manectite sharpedonite cameruptite altarianite banettite absolite glalitite salamencite '+
+    'metagrossite lopunnite garchompite lucarionite abomasite galladite audinite').split(' ');
+  const check=ok=>{if(!ok)throw new RangeError('Invalid Mega Stone data');};
+  const count=(n=0)=>{check(Number.isSafeInteger(n)&&n>=0);return n;};
+  const pair=a=>{check(Array.isArray(a)&&a.length===2);return a.map(count);};
+  const map=(obj,read,ids=keys)=>{
+    check(obj && typeof obj==='object' && !Array.isArray(obj));
+    return Object.fromEntries(ids.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,read(obj[k])]));
+  };
+  const out={g:map(m.g,pair),s:map(m.s,pair),au:pair(m.au??[0,0]),
+    dry:map(m.dry??{},v=>({n:count(v.n),s:count(v.s)})),
+    wait:map(m.wait??{},v=>{check(v===0||v===1);return v;}),
+    tower:count(m.tower),coins:count(m.coins),battles:count(m.battles),opened:count(m.opened),
+    kalos:typeof m.kalos==='boolean'?m.kalos:null,labClaimed:!!m.labClaimed,
+    starter:[1,4,7].includes(m.starter)?m.starter:null,hatched:[0,1].map(i=>!!m.hatched?.[i])};
+  if(m.stoneDry!=null)out.stoneDry=count(m.stoneDry);
+  for(const k of ['n','nd','q','qd','qb','r'])out[k]=map(m[k]??{},count,keys.concat('charizardite'));
+  return out;
 }

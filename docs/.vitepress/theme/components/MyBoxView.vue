@@ -103,6 +103,7 @@ function backup(){
             <span>★ {{ t('异色','Shiny') }} <b>{{ count(shiny) }}</b></span>
             <span>{{ t('对战塔首层可上阵','Tower floor 1 eligible') }} <b>{{ count(qualified.size) }}</b></span>
             <span>{{ t('自动换人','Auto-switch') }} <b>{{ snapshot.autoSwitch?t('开','On'):t('关','Off') }}</b></span>
+            <span>{{ t('超级石','Mega Stones') }} <b>{{ snapshot.mega ? t('已记录','Included') : t('未记录','Not included') }}</b></span>
           </div>
         </template>
         <template v-else>
@@ -122,6 +123,7 @@ function backup(){
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
     <div v-if="!preview&&(box||error)" class="bar">
+      <a v-if="box?.mega" :href="withBase(localePath('/reference/mega'))+'?tab=save'">{{ t('分析缺少的超级石','Find missing Mega Stones') }} →</a>
       <button @click="file.click()">{{ t('重新导入','Import again') }}</button>
       <button v-if="box" @click="backup">{{ t('导出 Box','Export Box') }}</button>
       <button class="clear" @click="clear">{{ t('清除本机 Box','Clear local Box') }}</button>
@@ -185,7 +187,7 @@ function backup(){
         </ol>
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.') }}</p>
       </div>
-      <small>{{ t('只读书签提取宝可梦、派遣与寄养、异色图鉴、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports Pokémon, assignments, Day Care, shiny dex, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
+      <small>{{ t('只读书签提取宝可梦、派遣与寄养、异色图鉴、超级石与掉落进度、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports Pokémon, assignments, Day Care, shiny dex, Mega Stones and drop progress, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
     </details>
     <details v-if="!preview">
       <summary>{{ t('已有 JSON 或无法使用书签','Paste JSON or import without a bookmark') }}</summary>

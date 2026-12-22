@@ -4,6 +4,7 @@ import { withBase } from 'vitepress';
 import { hasGuideFixes } from '../../../../scripts/reference-special.mjs';
 import { splitMegaQuery, chapterNumber, farmRoutes } from '../../../../scripts/mega-lookup.mjs';
 import MegaFormResult from './MegaFormResult.vue';
+import MegaStoneAnalysis from './MegaStoneAnalysis.vue';
 import MegaAttemptCost from './MegaAttemptCost.vue';
 import { isChapterRaidOpen } from '../utils/chapterRaidSchedule';
 import megaGuide from '../../data/mega-guide.json';
@@ -87,7 +88,7 @@ function syncFromLocation() {
   else if (view || ruleSections.includes(anchor)) activeTab.value = 'rules';
   else if (anchor === 'sec-legend-raids' || anchor.startsWith('legend-')) activeTab.value = 'raids';
   else if (raw === 'rules' && q) activeTab.value = 'lookup';
-  else activeTab.value = raw === 'raids' || raw === 'rules' ? raw : 'lookup';
+  else activeTab.value = raw === 'raids' || raw === 'rules' || raw === 'save' ? raw : 'lookup';
   if (view === 'chapters') chapterWeatherFilter.value = 'all';
   const form = formsById.get(Number(params.get('form')));
   lookupQuery.value = form ? t(form.nameZh, form.nameEn) : activeTab.value === 'lookup' ? q : '';
@@ -1350,6 +1351,7 @@ function fmtDiff(v: number): string {
         </details>
       </template>
     </template>
+    <MegaStoneAnalysis v-else-if="activeTab === 'save'" :open-keys="openKeys" @lookup="chooseForm" />
     <template v-else-if="activeTab === 'lookup'">
       <section id="sec-lookup" class="mega-sec lookup">
         <div id="sec-stone-finder" class="mega-sec finder">

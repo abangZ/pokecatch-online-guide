@@ -22,6 +22,7 @@ function raw(){
 test('current bookmark download, raw projection and browser read preserve team context',async t=>{
   let file,clicked=false;
   const input=raw();
+  input.mega={g:{venusaurite:[0,1]},s:{},nd:{charizardite:17},seen:['private']};
   runInNewContext(decodeURIComponent(bookmark.slice('javascript:'.length)),{
     location:{origin:'https://pokecatch-online.app'},Blob,setTimeout(){},
     localStorage:{getItem(key){assert.equal(key,'gachamon-save-v1');return JSON.stringify(input);}},
@@ -32,6 +33,7 @@ test('current bookmark download, raw projection and browser read preserve team c
   const text=await file.text();
   assert.doesNotMatch(text,/private|uid|sent/);
   const box=parseBox(text);
+  assert.equal(box.mega.nd.charizardite,17);
   assert.deepEqual(box,parse(input));
   assert.equal(box.linkTo,'sinnoh');
   assert.deepEqual(box.underground,{extra:3,best:172,slots:4});

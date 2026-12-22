@@ -23,7 +23,7 @@ export type TypeBuildKey = 'r0' | 'max';
 export type TypeDimKey = 'combo' | 'dpr' | 'surv';
 export type UndergroundThemeKey = 'flooded' | 'volcanic' | 'crystal' | 'dark' | 'ancient' | 'galleries';
 export type SecretCategoryKey = 'all' | 'riddles' | 'mechanics' | 'collection' | 'easter';
-export type MegaTabKey = 'lookup' | 'raids' | 'rules';
+export type MegaTabKey = 'lookup' | 'save' | 'raids' | 'rules';
 export type TeamIconSizeKey = 'sm' | 'md' | 'lg';
 
 export const progressionRegion = ref<RegionKey>('kanto');

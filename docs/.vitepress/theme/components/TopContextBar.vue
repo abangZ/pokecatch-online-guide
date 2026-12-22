@@ -393,6 +393,7 @@ onBeforeUnmount(() => {
         <button
           v-for="tab in ([
             { key: 'lookup', zh: '超级进化查询', en: 'Find a Mega' },
+            { key: 'save', zh: '存档分析', en: 'My Stones' },
             { key: 'raids', zh: '传说超级团体战', en: 'Legendary Mega Raids' },
             { key: 'rules', zh: '进化规则', en: 'Evolution Rules' }
           ] as { key: MegaTabKey; zh: string; en: string }[])"
@@ -547,7 +548,7 @@ onBeforeUnmount(() => {
 .mega-tabs {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .mega-tabs .ctx-btn {
   justify-content: center;
@@ -559,6 +560,7 @@ onBeforeUnmount(() => {
   padding: 6px;
 }
 @media (max-width: 760px) {
+  .mega-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mega-tabs .ctx-btn { min-height: 44px; padding: 4px; }
 }
 
