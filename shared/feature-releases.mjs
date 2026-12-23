@@ -5,6 +5,9 @@ const baseline=(zh,en)=>[{
   ...entry('1.0.0','2026-12-21',zh,en),baseline:true
 }];
 export const releases={
+  'reference/power-ranking':[
+    entry('1.0.0','2026-12-23','按招式属性查看 100 级宝可梦的综合榜和伤害榜，可筛选本系招式，搜索名称或编号查看名次。','Compare level 100 Pokémon by overall score or expected damage for each move type. Filter by same-type moves and look up rankings by name or number.')
+  ],
   'sim/tower':[
     entry('1.1.1','2026-12-22','手动试队时可按百分比调整带入的口味加成。整盒爬塔继续使用导入数据。','Edit imported taste bonuses as percentages in manual teams. Full Box climbs still use the imported values.'),
     entry('1.1.0','2026-12-22','手动试队可对每名队员禁用或恢复已学招式。使用我的 Box 时仍沿用导入配置。','Manual teams can disable or restore learned moves for each member. My Box continues to use its imported settings.'),
