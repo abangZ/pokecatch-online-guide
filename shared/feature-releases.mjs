@@ -6,6 +6,7 @@ const baseline=(zh,en)=>[{
 }];
 export const releases={
   'reference/power-ranking':[
+    entry('1.1.0','2026-12-23','名称旁新增彩色稀有度标签。可按稀有度筛选，也可分别排除传说和幻兽、超级进化和原始回归。','Color-coded rarity labels now appear beside each name. Filter by rarity and independently hide Legendary and Mythical Pokémon or Mega and Primal forms.'),
     entry('1.0.0','2026-12-23','按招式属性查看 100 级宝可梦的综合榜和伤害榜，可筛选本系招式，搜索名称或编号查看名次。','Compare level 100 Pokémon by overall score or expected damage for each move type. Filter by same-type moves and look up rankings by name or number.')
   ],
   'sim/tower':[

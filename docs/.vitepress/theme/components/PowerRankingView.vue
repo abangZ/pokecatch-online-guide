@@ -1,23 +1,34 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import meta from '../../data/meta.json';
 import { version } from '../../data/win-rules.json';
 import { useLocale } from '../utils/i18n';
-import { powerRanking, searchRanking } from '../utils/powerRanking.mjs';
+import { filterRanking, powerRanking, searchRanking } from '../utils/powerRanking.mjs';
+import { RARITY_ORDER, rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { moveName } from './BoxMoveSettings.vue';
 import PokedexSprite from './PokedexSprite.vue';
 
-const { t, tf, typeName, pokeName } = useLocale();
+const { t, tf, typeName, pokeName, isEn } = useLocale();
 const type = ref('normal');
 const mode = ref('overall');
 const stabOnly = ref(false);
+const defaults = { rarity: 'all', excludeLegend: false, excludeMega: false };
+const filters = reactive({ ...defaults });
 const query = ref('');
 const pageSize = 20;
 const limit = ref(pageSize);
 const ranking = computed(() => powerRanking({ type: type.value, mode: mode.value, stabOnly: stabOnly.value }));
-const matches = computed(() => searchRanking(ranking.value, query.value));
-watch([type, mode, stabOnly, query], () => { limit.value = pageSize; });
+const filtered = computed(() => filterRanking(ranking.value, filters));
+const matches = computed(() => searchRanking(filtered.value, query.value));
+watch([type, mode, stabOnly, filters, query], () => { limit.value = pageSize; });
+
+function clearFilters() {
+  Object.assign(filters, defaults);
+  query.value = '';
+  type.value = 'all';
+  stabOnly.value = false;
+}
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const power = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -33,6 +44,7 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
       </summary>
       <p>{{ t('期望伤害 = 物攻或特攻 × 招式威力 × 命中率 × 本系加成。命中率按百分比保留两位小数，本系招式乘 1.5。每个形态只取所选属性下期望伤害最高的可用招式。', 'Expected damage = Attack or Sp. Atk × power × accuracy × same-type bonus. Accuracy uses two decimal places as a percentage. Same-type moves get a 1.5× bonus. Each form uses its best eligible move for the selected type.') }}</p>
       <p>{{ t('耐久 = 战斗 HP × √(防御 × 特防)。将期望伤害与耐久相乘，再除以当前属性和本系条件下的最高乘积，乘 100 得到综合分。搜索和切换排序不改变分数。', 'Bulk = battle HP × √(Defense × Sp. Def). Multiply expected damage by bulk, divide by the highest product for the current type and same-type filter, then multiply by 100. Searching and sorting preserve scores.') }}</p>
+      <p>{{ t('排除传说会隐藏传说宝可梦和幻兽的所有形态，排除超级也会隐藏原始回归。按稀有度筛选或排除宝可梦后，名次按筛选结果重排，综合分保持不变。', 'Exclude Legendaries hides all Legendary and Mythical forms. Exclude Megas also hides Primal forms. Rarity and exclusion filters update ranks but keep the original scores.') }}</p>
       <p>{{ t('按非异色、无口味加成计算，不计克制、对手防御、天气或招式附加效果。百变怪的输出取决于变身目标，不参与排名。', 'Uses non-Shiny stats without taste bonuses. Excludes type matchups, enemy defenses, weather and secondary effects. Ditto depends on its target and is excluded.') }}</p>
     </details>
 
@@ -53,9 +65,19 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
           {{ key === 'overall' ? t('综合榜', 'Overall') : t('伤害榜', 'Damage') }}
         </button>
       </div>
-      <label><input v-model="stabOnly" type="checkbox" />{{ t('仅看本系', 'STAB only') }}</label>
-      <input v-model="query" type="search" class="pc-input" :placeholder="searchLabel" :aria-label="searchLabel" />
-      <span class="count" role="status">{{ Math.min(limit, matches.length) }} / {{ matches.length }}</span>
+      <select v-model="filters.rarity" class="pc-select" :aria-label="t('按稀有度筛选', 'Filter by rarity')">
+        <option value="all">{{ t('全部稀有度', 'All rarities') }}</option>
+        <option v-for="key in RARITY_ORDER" :key="key" :value="key">{{ rarityLabel(key, isEn) }}</option>
+      </select>
+      <div class="toggles">
+        <label><input v-model="stabOnly" type="checkbox" />{{ t('仅看本系', 'STAB only') }}</label>
+        <label><input v-model="filters.excludeLegend" type="checkbox" />{{ t('排除传说', 'Exclude Legendaries') }}</label>
+        <label><input v-model="filters.excludeMega" type="checkbox" />{{ t('排除超级', 'Exclude Megas') }}</label>
+      </div>
+      <div class="search">
+        <input v-model="query" type="search" class="pc-input" :placeholder="searchLabel" :aria-label="searchLabel" />
+        <span class="count" role="status">{{ Math.min(limit, matches.length) }} / {{ matches.length }}</span>
+      </div>
     </div>
 
     <div v-if="matches.length" class="pc-table-wrap">
@@ -77,7 +99,11 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
             <td class="pokemon">
               <button @click="openQuickDex(row.mon.id)">
                 <PokedexSprite :mon-id="row.mon.id" alt="" loading="lazy" />
-                <span>{{ pokeName(row.mon.id) }}
+                <span>
+                  <span class="name">
+                    {{ pokeName(row.mon.id) }}
+                    <span class="pc-rarity-pill" :class="'is-' + row.rarity">{{ rarityLabel(row.rarity, isEn) }}</span>
+                  </span>
                   <small>#{{ row.number }} · {{ row.mon.types.map(key => typeName(key)).join(' / ') }}</small>
                 </span>
               </button>
@@ -106,7 +132,7 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
     </div>
     <div v-else class="empty">
       {{ t('当前榜单没有匹配结果。', 'No matches in this ranking.') }}
-      <button class="pc-btn" @click="query = ''; type = 'all'; stabOnly = false">{{ t('清除筛选', 'Clear filters') }}</button>
+      <button class="pc-btn" @click="clearFilters">{{ t('清除筛选', 'Clear filters') }}</button>
     </div>
     <button v-if="limit < matches.length" class="pc-btn more" @click="limit += pageSize">
       {{ tf('再显示 {n} 名', 'Show {n} more', { n: Math.min(pageSize, matches.length - limit) }) }}
@@ -116,8 +142,8 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
 
 <style scoped>
 .power-ranking { container-type: inline-size; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.types, .toolbar, label, .pokemon button { display: flex; align-items: center; gap: 8px; }
-.toolbar, .types { flex-wrap: wrap; }
+.types, .toolbar, .toggles, .search, label, .pokemon button, .name { display: flex; align-items: center; gap: 8px; }
+.toolbar, .types, .toggles, .name { flex-wrap: wrap; }
 .power-ranking .pc-details { padding: 0 12px; margin: 0; }
 .power-ranking .pc-details[open] { padding-bottom: 8px; }
 .power-ranking .pc-details summary { margin: 0; padding: 9px 0; line-height: 24px; }
@@ -127,7 +153,9 @@ summary .pc-badge { float: right; }
 .types { gap: 6px; margin: 12px 0; }
 .types .pc-chip { padding: 0 10px; gap: 0; }
 i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; border: 1px solid #0002; }
-.toolbar { margin-bottom: 12px; gap: 10px 16px; }
+.toolbar { margin-bottom: 12px; gap: 10px 14px; }
+.toggles { column-gap: 14px; }
+.search { flex: 1 1 250px; min-width: 0; }
 label { cursor: pointer; gap: 6px; }
 input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
 .toolbar .pc-input { min-width: 0; flex: 1 1 180px; margin-left: auto; }
@@ -140,6 +168,8 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
 .podium { display: inline-block; background: var(--pc-warn-bg); color: var(--pc-warn); width: 26px; line-height: 26px; border-radius: 6px; }
 .pokemon button { text-align: left; font-weight: 700; line-height: 1.4; }
 .pokemon button:hover { color: var(--accent); }
+.name { gap: 3px 6px; }
+.name .pc-rarity-pill { padding: 0 6px; font-size: 12px; }
 .pokemon img { height: 46px; width: 46px; flex: none; image-rendering: pixelated; }
 small { display: block; font-weight: 500; margin-top: 3px; }
 .stab { color: var(--pc-ok); font-weight: 650; }
@@ -164,12 +194,12 @@ small { display: block; font-weight: 500; margin-top: 3px; }
   .damage { grid-column: 1 / 3; }
 }
 @container (max-width: 520px) {
-  .toolbar { gap: 8px; }
-  .toolbar .pc-input { flex-basis: 72%; max-width: none; margin: 0; }
-  .toolbar label { margin-left: auto; }
+  .toolbar { gap: 10px 6px; }
+  .toolbar .pc-select { margin-left: auto; }
+  .toggles { width: 100%; gap: 8px 12px; font-size: 13px; }
+  .toolbar .pc-input { max-width: none; }
   .types .pc-chip { padding: 0 8px; }
   .types { gap: 4px; }
   .types strong { margin-right: 0; }
-  .count { margin-left: auto; }
 }
 </style>
