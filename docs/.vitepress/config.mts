@@ -114,6 +114,7 @@ export default defineConfig({
             text: '数据资料',
             items: [
               { text: '图鉴大全', link: '/reference/pokedex' },
+              { text: '战力榜', link: '/reference/power-ranking' },
               { text: '挂机资源', link: '/guide/farming' },
               { text: '甜甜蜜树', link: '/reference/honey-tree' },
               { text: '超级进化', link: '/reference/mega' },
@@ -193,6 +194,7 @@ export default defineConfig({
             text: 'Reference',
             items: [
               { text: 'Pokédex', link: '/en/reference/pokedex' },
+              { text: 'Power Rankings', link: '/en/reference/power-ranking' },
               { text: 'AFK Farming', link: '/en/guide/farming' },
               { text: 'Honey Tree', link: '/en/reference/honey-tree' },
               { text: 'Mega Evolution', link: '/en/reference/mega' },

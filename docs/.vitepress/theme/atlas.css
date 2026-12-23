@@ -11,6 +11,7 @@
 [data-atlas='guide/shiny-trade'] .vp-doc h1::after { --entry: 7; }
 :where([data-atlas='guide/growth-route'], #VPSidebarNav a[href$='/guide/growth-route']) { --entry: 7; }
 :where([data-atlas='reference/pokedex'], #VPSidebarNav a[href$='/reference/pokedex']) { --entry: 8; }
+:where([data-atlas='reference/power-ranking'], #VPSidebarNav a[href$='/reference/power-ranking']) { --entry: 2; }
 :where([data-atlas='reference/honey-tree'], #VPSidebarNav a[href$='/reference/honey-tree']) { --entry: 9; }
 :where([data-atlas='reference/mega'], #VPSidebarNav a[href$='/reference/mega']) { --entry: 10; }
 [data-atlas='reference/boss-aura'] .vp-doc h1::after { --entry: 2; }
