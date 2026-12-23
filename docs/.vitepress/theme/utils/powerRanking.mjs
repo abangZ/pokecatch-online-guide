@@ -1,12 +1,14 @@
 import rules from '../../data/win-rules.json' with { type: 'json' };
 import dex from '../../data/pokemon-index.json' with { type: 'json' };
+import pokedex from '../../data/pokedex-full.json' with { type: 'json' };
 import grid from '../../data/pokedex-grid.json' with { type: 'json' };
 import { unit } from './winCombat.mjs';
 
 // Use the same legal learnset, unboosted stats and battle HP as the simulator.
 export function powerRanking({ type = 'normal', stabOnly = false, mode = 'overall' } = {}) {
   const rows = [];
-  for (const mon of Object.values(dex)) {
+  for (const { id, rarity, cat } of pokedex.list) {
+    const mon = dex[id];
     const { stats, max, moves, types } = unit({ id: mon.id, level: 100 }, 0, rules.hpBoost);
     let best;
     for (const move of moves) {
@@ -21,7 +23,10 @@ export function powerRanking({ type = 'normal', stabOnly = false, mode = 'overal
     }
     if (!best) continue;
     const bulk = max * Math.sqrt(stats.def * stats.spd);
-    rows.push({ mon, number: grid.dexNoById[mon.id] ?? String(mon.num), ...best, bulk, overall: best.damage * bulk });
+    rows.push({
+      mon, rarity, mega: cat === 'mega', number: grid.dexNoById[id] ?? String(mon.num),
+      ...best, bulk, overall: best.damage * bulk
+    });
   }
 
   const peak = Math.max(0, ...rows.map(row => row.overall));
@@ -30,6 +35,16 @@ export function powerRanking({ type = 'normal', stabOnly = false, mode = 'overal
   return rows.map((row, index) => ({
     ...row, rank: index + 1, score: Math.round(row.overall / peak * 1000) / 10
   }));
+}
+
+// Keep the same scoring baseline across roster filters. Search runs after ranking.
+export function filterRanking(rows, { rarity = 'all', excludeLegend = false, excludeMega = false }) {
+  if (rarity === 'all' && !excludeLegend && !excludeMega) return rows;
+  return rows.filter(row =>
+    (rarity === 'all' || row.rarity === rarity) &&
+    (!excludeLegend || !(row.mon.legendary || row.mon.mythical)) &&
+    (!excludeMega || !row.mega)
+  ).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 export function searchRanking(rows, query) {
