@@ -48,14 +48,28 @@ test('old Box, raw saves and packed saves distinguish ownership, history and see
   assert.deepEqual(boxProgress(null).caught, new Set());
 });
 
-test('hide fully trained works alongside roster filters and preserves the score baseline', () => {
-  const rows = powerRanking({ type: 'all', stabOnly: true });
+test('hiding a trained leader keeps second place and its original score', () => {
+  const rows = powerRanking({ type: 'normal', stabOnly: true });
+  const { training } = boxProgress(read({ mons: [mon(289)] }));
+  assert.equal(rows[0].mon.id, 289);
+  const visible = filterRanking(rows, { hideDone: true }, training);
+  assert.deepEqual([visible[0].mon.id, visible[0].rank], [486, 2]);
+  assert.deepEqual(visible, rows.slice(1));
+});
+
+test('roster filters rerank before completed entries are hidden in either ranking', () => {
   const { training } = boxProgress(read({ mons: [mon(289), mon(143, { shiny: false })] }));
-  const filtered = filterRanking(rows, { hideDone: true, excludeMega: true, rarity: 'rare' }, training);
-  assert.ok(!filtered.some(row => row.mon.id === 289 || row.mega || row.rarity !== 'rare'));
-  assert.equal(searchRanking(filtered, '#143')[0].score, rows.find(row => row.mon.id === 143).score);
-  assert.ok(filtered.every((row, i) => row.rank === i + 1));
-  assert.equal(filterRanking(rows, { hideDone: true }, new Map()).length, rows.length);
+  const filters = { excludeMega: true, excludeLegend: true, rarity: 'rare' };
+  for (const mode of ['overall', 'damage']) {
+    const rows = powerRanking({ type: 'all', stabOnly: true, mode });
+    const ranked = filterRanking(rows, filters, training);
+    assert.ok(ranked.every((row, i) => row.rank === i + 1));
+    const visible = filterRanking(rows, { ...filters, hideDone: true }, training);
+    assert.equal(visible.length, ranked.length - 1);
+    assert.deepEqual(visible, ranked.filter(row => row.mon.id !== 289));
+    assert.deepEqual(searchRanking(visible, '#143'), searchRanking(ranked, '#143'));
+    assert.deepEqual(filterRanking(rows, { hideDone: true }, new Map()), rows);
+  }
 });
 
 test('Box updates refresh both views while browser filters and manual marks stay independent', async t => {

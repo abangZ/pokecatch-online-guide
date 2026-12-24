@@ -19,8 +19,8 @@ const sheet = ref<HTMLElement | null>(null);
 let opener: HTMLElement | null = null;
 
 import type { Acquisition, DexNote, ItemSource } from '../utils/pokedexSearch';
+import { buildEvolutionPaths, type EvoLink } from '../utils/evolutionPaths';
 
-type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
 type LegendInfo = {
   shinyUnlock?: DexNote;
@@ -269,13 +269,15 @@ const typeScenes: Record<string, string> = {
 };
 const sceneUrl = computed(() => withBase(`/home/${typeScenes[selectedMon.value?.types[0] ?? ''] ?? 'forest'}.png`));
 
-const evolutions = computed(() => {
-  const mon = selectedMon.value;
-  if (!mon) return [];
-  return [
-    ...(mon.evoFrom ? [{ link: mon.evoFrom, previous: true }] : []),
-    ...mon.evoTo.map(link => ({ link, previous: false }))
-  ];
+const pathsFor = buildEvolutionPaths(allList);
+const evolutions = computed(() => selectedMon.value ? pathsFor(selectedMon.value.id) : []);
+const condition = (link: EvoLink) => (isEn.value ? link.condEn || link.cond : link.cond).replace(/^(道具：|Item: )/, '');
+const evolutionItems = computed(() => {
+  const items = new Map<string, ItemSource>();
+  for (const { via } of evolutions.value.flat()) {
+    if (via?.itemSource) items.set(condition(via), via.itemSource);
+  }
+  return items;
 });
 
 function statBarColor(val: number): string {
@@ -509,27 +511,35 @@ onUnmounted(() => {
               </div>
 
               <section v-if="evolutions.length" class="qd-section qd-evolution">
-                <h4 class="qd-sec-title">{{ t('进化链', 'Evolution') }}</h4>
-                <template v-for="{ link, previous } in evolutions" :key="`${selectedMon.id}:${link.id}`">
-                <button
-                  type="button"
-                  class="qd-evo-link"
-                  @click="switchInModal(link.id)"
-                >
-                  <PokedexSprite v-if="byIdMap.has(link.id)" :mon-id="link.id" alt="" width="44" height="44" loading="lazy" />
-                  <span>
-                    <span>{{ previous ? t('进化前', 'Evolves from') : t('进化后', 'Evolves into') }}</span>
-                    <strong>{{ monName(link) }}</strong>
-                    <span class="qd-condition">{{ isEn ? link.condEn || link.cond : link.cond }}</span>
-                  </span>
-                </button>
-                <details v-if="link.itemSource" class="qd-source" :open="evolutions.length <= 2">
-                  <summary>{{ t('道具来源', 'Item source') }} · {{ isEn ? link.condEn || link.cond : link.cond }}</summary>
-                  <div>{{ noteText(link.itemSource.first) }}</div>
-                  <div v-if="link.itemSource.repeat">{{ noteText(link.itemSource.repeat) }}</div>
-                  <a v-if="link.itemSource.underground" :href="withBase(localePath('/guide/underground'))" @click="closeForGuideLink">{{ guideLabel('/guide/underground') }}</a>
+                <h4 class="qd-sec-title">
+                  {{ t('进化链', 'Evolution') }}
+                  <span v-if="evolutions.length > 1" class="pc-meta">{{ tf('{n} 条路线', '{n} paths', { n: evolutions.length }) }}</span>
+                </h4>
+                <div :key="selectedMon.id" class="qd-paths">
+                  <div v-for="path in evolutions" :key="path.map(stage => stage.id).join('-')" class="qd-path" :class="{ pair: path.length === 2 }">
+                    <template v-for="stage in path" :key="stage.id">
+                      <span v-if="stage.via" class="qd-condition">
+                        {{ condition(stage.via) }}
+                        <span aria-hidden="true">→</span>
+                      </span>
+                      <button
+                        type="button"
+                        class="qd-stage"
+                        :aria-current="stage.id === selectedMon.id ? 'step' : undefined"
+                        @click="switchInModal(stage.id)"
+                      >
+                        <PokedexSprite :mon-id="stage.id" alt="" width="72" height="72" loading="lazy" />
+                        <span>{{ dexNameById(stage.id) }}</span>
+                      </button>
+                    </template>
+                  </div>
+                </div>
+                <details v-for="[name, source] in evolutionItems" :key="name" class="qd-source" :open="evolutionItems.size <= 2">
+                  <summary>{{ t('道具来源', 'Item source') }} · {{ name }}</summary>
+                  <div>{{ noteText(source.first) }}</div>
+                  <div v-if="source.repeat">{{ noteText(source.repeat) }}</div>
+                  <a v-if="source.underground" :href="withBase(localePath('/guide/underground'))" @click="closeForGuideLink">{{ guideLabel('/guide/underground') }}</a>
                 </details>
-                </template>
               </section>
             </div>
 
@@ -930,22 +940,62 @@ onUnmounted(() => {
 .qd-overview-grid.qd-stats-only { grid-template-columns: minmax(0, 1fr); }
 .qd-stats-only .qd-stat-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
 .qd-total { color: var(--accent); font-size: 16px; }
-.qd-evo-link {
+.qd-evolution { min-width: 0; }
+.qd-evolution .pc-meta { font-size: 12px; font-weight: 500; }
+.qd-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  max-height: 268px;
+  overflow-y: auto;
+  padding: 4px;
+  margin: -4px;
+}
+.qd-path {
   display: flex;
-  gap: 10px;
+  justify-content: center;
+  align-items: stretch;
+}
+.qd-stage {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 114px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  text-align: start;
-  padding: 6px 8px;
-  border-left: 3px solid var(--keyline);
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px 7px;
+  border: 2px solid transparent;
+  border-radius: 10px;
   background: var(--tint);
-  color: var(--vp-c-text-2);
+  color: var(--vp-c-text-1);
   font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
-.qd-evo-link:hover { border-color: var(--accent); }
-.qd-evo-link img { image-rendering: pixelated; flex: none; }
-.qd-evo-link strong { margin-left: 6px; color: var(--vp-c-text-1); font-size: 14px; }
-.qd-condition { display: block; color: var(--accent); font-weight: 650; }
+.qd-stage:hover { border-color: var(--keyline); }
+.qd-stage[aria-current] {
+  border-color: #edb400;
+  background: color-mix(in srgb, #ffc400 19%, var(--pc-surface));
+}
+.qd-stage img { width: min(72px, 100%); height: auto; aspect-ratio: 1; object-fit: contain; image-rendering: pixelated; }
+.qd-condition {
+  align-self: center;
+  max-width: 21%;
+  padding-inline: 3px;
+  color: var(--accent);
+  text-align: center;
+  text-wrap: balance;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.qd-path.pair .qd-condition { max-width: 34%; padding-inline: 8px; }
+.qd-condition > span { display: block; font-size: 19px; line-height: 1.1; }
 .qd-extra { border-bottom: 1px dashed var(--keyline); padding-bottom: 6px; }
 .qd-extra > summary, .qd-sites summary { cursor: pointer; color: var(--accent); font-weight: 650; padding-block: 6px; }
 .qd-extra[open] > summary { margin-bottom: 6px; }

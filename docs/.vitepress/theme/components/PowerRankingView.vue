@@ -52,7 +52,7 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
       </summary>
       <p>{{ t('期望伤害 = 物攻或特攻 × 招式威力 × 命中率 × 本系加成。命中率按百分比保留两位小数，本系招式乘 1.5。每个形态只取所选属性下期望伤害最高的可用招式。', 'Expected damage = Attack or Sp. Atk × power × accuracy × same-type bonus. Accuracy uses two decimal places as a percentage. Same-type moves get a 1.5× bonus. Each form uses its best eligible move for the selected type.') }}</p>
       <p>{{ t('耐久 = 战斗 HP × √(防御 × 特防)。将期望伤害与耐久相乘，再除以当前属性和本系条件下的最高乘积，乘 100 得到综合分。搜索和切换排序不改变分数。', 'Bulk = battle HP × √(Defense × Sp. Def). Multiply expected damage by bulk, divide by the highest product for the current type and same-type filter, then multiply by 100. Searching and sorting preserve scores.') }}</p>
-      <p>{{ t('排除传说会隐藏传说宝可梦和幻兽的所有形态，排除超级也会隐藏原始回归。按稀有度筛选或排除宝可梦后，名次按筛选结果重排，综合分保持不变。', 'Exclude Legendaries hides all Legendary and Mythical forms. Exclude Megas also hides Primal forms. Rarity and exclusion filters update ranks but keep the original scores.') }}</p>
+      <p>{{ t('排除传说会隐藏传说宝可梦和幻兽的所有形态，排除超级也会隐藏原始回归。这两项和稀有度筛选会重新排名，综合分保持不变。隐藏已培养完成的宝可梦时，其余名次不变。', 'Exclude Legendaries hides all Legendary and Mythical forms. Exclude Megas also hides Primal forms. These two filters and rarity update ranks but keep scores unchanged. Hiding fully trained Pokémon preserves the remaining ranks.') }}</p>
       <p>{{ t('练度来自我的 Box，不计入评分。同形态优先显示异色，再按等阶、等级、最高口味选一只。异色、R5、Lv.100 且单项口味满 20% 时，标记为已培养完成。', 'My Box shows training separately from scores. Each form prioritizes Shiny, then rank, level and highest taste. A fully trained Pokémon is Shiny, R5, Lv.100 with one taste at 20%.') }}</p>
       <p>{{ t('按非异色、无口味加成计算，不计克制、对手防御、天气或招式附加效果。百变怪的输出取决于变身目标，不参与排名。', 'Uses non-Shiny stats without taste bonuses. Excludes type matchups, enemy defenses, weather and secondary effects. Ditto depends on its target and is excluded.') }}</p>
     </details>
@@ -117,7 +117,20 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
                 <span>
                   <span class="name">
                     {{ pokeName(row.mon.id) }}
-                    <span class="pc-rarity-pill" :class="'is-' + row.rarity">{{ rarityLabel(row.rarity, isEn) }}</span>
+                    <span v-if="row.mon.legendary || row.mon.mythical" class="badge legend">
+                      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M1 4l4 3 3-5 3 5 4-3-2 7H3zm2 8h10v2H3z" />
+                      </svg>
+                      {{ rarityLabel('legendary', isEn) }}
+                    </span>
+                    <span v-if="row.mega" class="badge mega">
+                      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M2 6l6-5 6 5v3L8 4 2 9zm0 6 6-5 6 5v3l-6-5-6 5z" />
+                      </svg>
+                      {{ row.mon.formEn === 'Primal' ? t('原始回归', 'Primal') : t('超级', 'Mega') }}
+                    </span>
+                    <span v-if="row.rarity !== 'legendary' && !(row.mega && row.rarity === 'supreme')"
+                          class="pc-rarity-pill" :class="'is-' + row.rarity">{{ rarityLabel(row.rarity, isEn) }}</span>
                   </span>
                   <small>#{{ row.number }} · {{ row.mon.types.map(key => typeName(key)).join(' / ') }}</small>
                   <BoxTraining v-if="training.has(row.mon.id)" :status="training.get(row.mon.id)" />
@@ -189,6 +202,19 @@ input[type=checkbox] { accent-color: var(--ink); width: 16px; height: 16px; }
 .pokemon button { text-align: left; font-weight: 700; line-height: 1.4; }
 .pokemon button:hover { color: var(--accent); }
 .name { gap: 3px 6px; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px 0 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 21px;
+  white-space: nowrap;
+}
+.legend { background: #ffcd38; color: #4a2b00; }
+.mega { background: #6935c8; color: #fff; }
 .name .pc-rarity-pill { padding: 0 6px; font-size: 12px; }
 .pokemon img { height: 46px; width: 46px; flex: none; image-rendering: pixelated; }
 small { display: block; font-weight: 500; margin-top: 3px; }
