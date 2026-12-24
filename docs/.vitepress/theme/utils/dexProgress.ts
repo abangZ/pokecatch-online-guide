@@ -1,10 +1,11 @@
-import { onMounted, onUnmounted, shallowRef } from 'vue';
+import { computed, inject, onMounted, onUnmounted, provide, shallowRef, type InjectionKey } from 'vue';
+import { useBox } from './useBox';
+import { boxProgress } from './boxProgress.mjs';
 import pokedex from '../../data/pokedex-full.json';
 import grid from '../../data/pokedex-grid.json';
 
 const STORAGE_KEY = 'pc-dex-caught';
 const guideIds = new Set(pokedex.list.map(({ id }) => id));
-const caught = shallowRef<ReadonlySet<number>>(new Set());
 const dexNumbers: Partial<Record<number, string>> = grid.dexNoById;
 
 export function formatDexNum({ id, num, megaTag }: { id: number; num: number; megaTag?: string }) {
@@ -23,9 +24,9 @@ function parseIds(text: string): number[] {
 function loadProgress() {
   const text = readDexStorage(STORAGE_KEY);
   try {
-    caught.value = new Set(text === null ? [] : parseIds(text));
+    return new Set<number>(text === null ? [] : parseIds(text));
   } catch {
-    caught.value = new Set();
+    return new Set<number>();
   }
 }
 
@@ -47,44 +48,60 @@ export function writeDexStorage(key: string, value: string) {
   }
 }
 
-export function useDexProgress() {
+function createDexProgress() {
+  const { box, error } = useBox();
+  const progress = computed(() => boxProgress(box.value));
+  const training = computed(() => progress.value.training);
+  const imported = computed(() => progress.value.caught);
+  const manual = shallowRef(new Set<number>());
+  const caught = computed(() => new Set([...manual.value, ...imported.value]));
+
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) loadProgress();
+    if (event.key === STORAGE_KEY || event.key === null) manual.value = loadProgress();
   };
   onMounted(() => {
-    loadProgress();
+    manual.value = loadProgress();
     window.addEventListener('storage', onStorage);
   });
   onUnmounted(() => window.removeEventListener('storage', onStorage));
-  return caught;
-}
 
-function saveProgress(ids: Set<number>) {
-  caught.value = ids;
-  writeDexStorage(STORAGE_KEY, exportDexProgress());
-}
-
-export function setDexCaught(ids: Iterable<number>, mark: boolean) {
-  const next = new Set(caught.value);
-  for (const id of ids) {
-    if (mark) next.add(id);
-    else next.delete(id);
+  // Save only manual marks. Replacing or clearing My Box must remove its contribution.
+  function setDexCaught(ids: Iterable<number>, mark: boolean) {
+    const next = new Set(manual.value);
+    for (const id of ids) {
+      if (!mark) next.delete(id);
+      else if (!imported.value.has(id)) next.add(id);
+    }
+    manual.value = next;
+    writeDexStorage(STORAGE_KEY, exportDexProgress());
   }
-  saveProgress(next);
+
+  function toggleDexCaught(id: number) {
+    if (!imported.value.has(id)) setDexCaught([id], !manual.value.has(id));
+  }
+
+  function exportDexProgress() {
+    return JSON.stringify([...manual.value].sort((a, b) => a - b));
+  }
+
+  function importDexProgress(text: string) {
+    const ids = parseIds(text);
+    const next = new Set([...manual.value, ...ids]);
+    manual.value = next;
+    writeDexStorage(STORAGE_KEY, exportDexProgress());
+  }
+
+  return { box, error, training, imported, manual, caught, setDexCaught, toggleDexCaught,
+    exportDexProgress, importDexProgress };
 }
 
-export function toggleDexCaught(id: number) {
-  setDexCaught([id], !caught.value.has(id));
+// Share one live Box and one set of manual marks between pages and the global detail modal.
+const progressKey: InjectionKey<ReturnType<typeof createDexProgress>> = Symbol('dex-progress');
+
+export function provideDexProgress() {
+  provide(progressKey, createDexProgress());
 }
 
-export function exportDexProgress() {
-  return JSON.stringify([...caught.value].sort((a, b) => a - b));
-}
-
-export function importDexProgress(text: string) {
-  setDexCaught(parseIds(text), true);
-}
-
-export function clearDexProgress() {
-  saveProgress(new Set());
+export function useDexProgress() {
+  return inject(progressKey)!;
 }

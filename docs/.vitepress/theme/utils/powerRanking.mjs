@@ -38,12 +38,13 @@ export function powerRanking({ type = 'normal', stabOnly = false, mode = 'overal
 }
 
 // Keep the same scoring baseline across roster filters. Search runs after ranking.
-export function filterRanking(rows, { rarity = 'all', excludeLegend = false, excludeMega = false }) {
-  if (rarity === 'all' && !excludeLegend && !excludeMega) return rows;
+export function filterRanking(rows, { rarity = 'all', excludeLegend = false, excludeMega = false, hideDone = false }, training) {
+  if (rarity === 'all' && !excludeLegend && !excludeMega && !hideDone) return rows;
   return rows.filter(row =>
     (rarity === 'all' || row.rarity === rarity) &&
     (!excludeLegend || !(row.mon.legendary || row.mon.mythical)) &&
-    (!excludeMega || !row.mega)
+    (!excludeMega || !row.mega) &&
+    (!hideDone || !training?.get(row.mon.id)?.done)
   ).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 

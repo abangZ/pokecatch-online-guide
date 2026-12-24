@@ -12,7 +12,7 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
       ? {...row[7],uid:row[0],id:row[1],level:row[2],reg:r[row[4]]}
       : row);
     const dex=dx===1?Object.fromEntries(Object.entries(s.dex??{}).map(([id,row])=>
-      [id,Array.isArray(row)?{shiny:row[3]}:row])):s.dex;
+      [id,Array.isArray(row)?{caught:row[0],shiny:row[3]}:row])):s.dex;
     s={...s,mons,dex};
   }else if(s.fmt!=null)throw new RangeError('Unknown save version');
   const mons=[];
@@ -29,6 +29,8 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
   for(const slot of s.under?.slots??[])for(const m of slot.mons??[])add(m,'under');
   for(const item of s.pension?.mons??[])add(item.mon,'daycare');
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
+  // Keep only exact caught IDs. Seen entries alone do not count as captures.
+  const caughtDex=s.dex && Object.keys(s.dex).filter(id=>s.dex[id]?.caught>0||s.dex[id]?.shiny).map(Number);
   // Retain capacity and progression only. A fresh day never needs the send log.
   const under=s.under;
   const underground=under&&{
@@ -50,7 +52,7 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
     const exact=predict(mega,s.trainer);
     if(exact)mega.exact=exact;
   }
-  return {format:'pc-box-1',mons,shinyDex,autoSwitch:s.autoSwitch!==false,...mega&&{mega},
+  return {format:'pc-box-1',mons,shinyDex,...caughtDex&&{caughtDex},autoSwitch:s.autoSwitch!==false,...mega&&{mega},
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 

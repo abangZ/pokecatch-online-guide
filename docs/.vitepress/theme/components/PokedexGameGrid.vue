@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import layout from '../../data/pokedex-grid.json';
 import pokedex from '../../data/pokedex-full.json';
-import {
-  clearDexProgress, exportDexProgress, formatDexNum, importDexProgress, readDexStorage,
-  setDexCaught, toggleDexCaught, writeDexStorage
-} from '../utils/dexProgress';
+import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
+import BoxTraining from './BoxTraining.vue';
 import { useLocale } from '../utils/i18n';
 import { pokedexRegion } from '../utils/pageContext';
 import { openQuickDex, quickDexId } from '../utils/quickDex';
@@ -14,13 +12,13 @@ import PokedexSprite from './PokedexSprite.vue';
 const props = defineProps<{
   filtersActive: boolean;
   caughtFilter: 'all' | 'uncaught' | 'caught';
-  caught: ReadonlySet<number>;
   matches: (id: number) => boolean;
   exactIds?: ReadonlySet<number>;
 }>();
 const emit = defineEmits<{ clear: [] }>();
 const { t, tf, isEn } = useLocale();
-const caught = toRef(props, 'caught');
+const { caught, manual, imported, training, setDexCaught, toggleDexCaught,
+  exportDexProgress, importDexProgress } = useDexProgress();
 const byId = new Map(pokedex.list.map((entry) => [entry.id, entry]));
 const baseById: Partial<Record<number, number>> = layout.baseById;
 // Older snapshots did not credit any Unown except A. Never change the exact slots.
@@ -35,7 +33,7 @@ const importInput = ref<HTMLInputElement | null>(null);
 const hoveredId = ref<number>();
 const focusedId = ref<number>();
 const importStatus = ref<string>();
-watch(caught, () => { importStatus.value = undefined; });
+watch(manual, () => { importStatus.value = undefined; });
 let restoreFocusTo: HTMLButtonElement | null = null;
 
 onMounted(() => {
@@ -72,7 +70,8 @@ const collectedBases = computed(() => {
 
 const progress = computed(() => Object.fromEntries(groups.value.map((group) => [group.key, {
   base: group.baseIds.filter((id) => collectedBases.value.has(id)).length,
-  exact: group.ids.filter((id) => caught.value.has(id)).length
+  exact: group.ids.filter((id) => caught.value.has(id)).length,
+  manual: group.ids.some((id) => manual.value.has(id))
 }])));
 
 // Keep the original coordinates even when only a few slots match.
@@ -141,7 +140,7 @@ async function jumpToMatch(id: number) {
 function selectTile(id: number, event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement;
   button.focus({ preventScroll: true });
-  if (fastMark.value) {
+  if (fastMark.value && !imported.value.has(id)) {
     toggleDexCaught(id);
     return;
   }
@@ -158,13 +157,13 @@ watch(quickDexId, async (id) => {
 });
 
 function clearRegion(ids: number[]) {
-  if (window.confirm(t('清空本区的已抓标记？', 'Clear caught marks for this region?'))) {
+  if (window.confirm(t('清空本区的手动标记？存档记录不受影响。', 'Clear manual marks for this region? Save records will remain.'))) {
     setDexCaught(ids, false);
   }
 }
 
 function clearAll() {
-  if (window.confirm(t('清空所有已抓标记？', 'Clear all caught marks?'))) clearDexProgress();
+  if (window.confirm(t('清空所有手动标记？存档记录不受影响。', 'Clear all manual marks? Save records will remain.'))) setDexCaught(manual.value, false);
 }
 
 function downloadProgress() {
@@ -182,11 +181,11 @@ async function uploadProgress(event: Event) {
   if (!file) return;
   try {
     const text = await file.text();
-    const before = caught.value.size;
+    const before = manual.value.size;
     importDexProgress(text);
     await nextTick();
     importStatus.value = tf('进度已合并，新增 {added} 个标记，共 {total} 个。', 'Progress merged. Added {added} marks, {total} in total.', {
-      added: caught.value.size - before, total: caught.value.size
+      added: manual.value.size - before, total: manual.value.size
     });
   } catch {
     importStatus.value = t('导入失败，请选择从图鉴导出的 JSON 文件。', 'Import failed. Choose a JSON file exported from the Pokédex.');
@@ -247,23 +246,23 @@ function dexNumber(id: number) {
       <div class="game-dex-controls game-dex-progress-actions">
         <label
           class="game-dex-check"
-          :title="t('开启后点击头像直接切换已抓状态，不会弹出详情卡片', 'When enabled, clicking a portrait directly toggles caught instead of opening the detail modal')"
+          :title="t('点击格子可切换手动标记，存档已抓的格子仍可查看详情', 'Click a slot to toggle a manual mark. Save records open details instead.')"
         >
           <input v-model="fastMark" type="checkbox" />
           {{ t('点格标抓', 'Quick mark') }}
-          <strong v-if="fastMark">{{ t('不打开图鉴', 'No popup') }}</strong>
+          <strong v-if="fastMark">{{ t('仅改手动标记', 'Manual marks only') }}</strong>
         </label>
         <label class="game-dex-check">
           <input v-model="soften" type="checkbox" />
           {{ t('柔化已抓', 'Soften caught') }}
         </label>
         <details class="game-dex-progress-btns">
-          <summary>{{ tf('管理进度 · {n}', 'Manage progress ({n})', { n: caught.size }) }}</summary>
+          <summary>{{ tf('管理手动标记 · {n}', 'Manual marks ({n})', { n: manual.size }) }}</summary>
           <div class="game-dex-controls">
             <button class="pc-btn pc-btn-sm" type="button" @click="downloadProgress">{{ t('导出进度', 'Export progress') }}</button>
             <button class="pc-btn pc-btn-sm" type="button" @click="importInput?.click()">{{ t('导入进度', 'Import progress') }}</button>
             <input ref="importInput" type="file" accept=".json,application/json" hidden @change="uploadProgress" />
-            <button class="pc-btn pc-btn-sm" type="button" :disabled="!caught.size" @click="clearAll">{{ t('清空全部标记', 'Clear all marks') }}</button>
+            <button class="pc-btn pc-btn-sm" type="button" :disabled="!manual.size" @click="clearAll">{{ t('清空手动标记', 'Clear manual marks') }}</button>
             <span class="pc-meta" role="status">{{ importStatus }}</span>
           </div>
         </details>
@@ -313,13 +312,13 @@ function dexNumber(id: number) {
         <div class="game-dex-counts pc-meta">
           <strong v-if="filtersActive" class="game-dex-hits">{{ tf('匹配 {n} 格', 'Matches: {n}', { n: matchCounts[group.key] }) }}</strong>
           <span>{{ tf('基础收集 {n} / {total}', 'Base collected {n} / {total}', { n: progress[group.key].base, total: group.normalCount }) }}</span>
-          <span>{{ tf('已标格数 {n} / {total}', 'Marked slots {n} / {total}', { n: progress[group.key].exact, total: group.ids.length }) }}</span>
+          <span>{{ tf('已抓格数 {n} / {total}', 'Caught slots {n} / {total}', { n: progress[group.key].exact, total: group.ids.length }) }}</span>
         </div>
         <div v-if="!isFolded(group.key)" class="game-dex-controls game-dex-region-actions">
           <button class="pc-btn pc-btn-sm" type="button" :disabled="progress[group.key].exact === group.ids.length" @click="setDexCaught(group.ids, true)">
             {{ t('本区全标已抓', 'Mark region caught') }}
           </button>
-          <button class="pc-btn pc-btn-sm" type="button" :disabled="!progress[group.key].exact" @click="clearRegion(group.ids)">
+          <button class="pc-btn pc-btn-sm" type="button" :disabled="!progress[group.key].manual" @click="clearRegion(group.ids)">
             {{ t('清空本区', 'Clear region') }}
           </button>
         </div>
@@ -351,19 +350,22 @@ function dexNumber(id: number) {
               type="button"
               :title="`${monName(id)} · ${coordinate(index)}`"
               :aria-label="`${monName(id)} · No.${dexNumber(id)} · ${coordinate(index)}`"
-              :aria-pressed="fastMark ? caught.has(id) : undefined"
-              :aria-haspopup="fastMark ? undefined : 'dialog'"
+              :aria-describedby="training.has(id) ? `dex-training-${id}` : undefined"
+              :aria-pressed="fastMark && !imported.has(id) ? caught.has(id) : undefined"
+              :aria-haspopup="fastMark && !imported.has(id) ? undefined : 'dialog'"
               @click="selectTile(id, $event)"
             >
               <PokedexSprite :mon-id="id" alt="" width="42" height="42" loading="lazy" decoding="async" />
               <span class="game-dex-no">No.{{ dexNumber(id) }}</span>
               <span class="game-dex-name">{{ monName(id) }}</span>
+              <BoxTraining v-if="training.has(id)" :id="`dex-training-${id}`" :status="training.get(id)" compact />
             </button>
             <button
               type="button"
               class="game-dex-mark"
-              :title="caught.has(id) ? t('取消已抓', 'Unmark caught') : t('标记已抓', 'Mark caught')"
-              :aria-label="tf('标记 {name} 已抓', 'Mark {name} caught', { name: monName(id) })"
+              :disabled="imported.has(id)"
+              :title="imported.has(id) ? t('存档已抓', 'Caught in save') : caught.has(id) ? t('取消已抓', 'Unmark caught') : t('标记已抓', 'Mark caught')"
+              :aria-label="imported.has(id) ? monName(id) + t(' · 存档已抓', ' · Caught in save') : tf('标记 {name} 已抓', 'Mark {name} caught', { name: monName(id) })"
               :aria-pressed="caught.has(id)"
               @click.stop="toggleDexCaught(id)"
             >{{ caught.has(id) ? '✓' : '○' }}</button>
@@ -658,6 +660,7 @@ function dexNumber(id: number) {
 
 .game-dex-name { font-weight: 600; }
 
+.game-dex .game-dex-mark:disabled { opacity: 1; cursor: default; color: white; background: var(--ink); border-color: var(--ink); }
 .game-dex button:disabled {
   opacity: 0.5;
   cursor: default;

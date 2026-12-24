@@ -10,9 +10,10 @@ import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId 
 import { useLocale } from '../utils/i18n';
 import PokedexSprite from './PokedexSprite.vue';
 import { rarityGemLabel, rarityLabel, type RarityKey } from '../utils/rarity';
-import { formatDexNum, toggleDexCaught, useDexProgress } from '../utils/dexProgress';
+import BoxTraining from './BoxTraining.vue';
+import { formatDexNum, useDexProgress } from '../utils/dexProgress';
 
-const caught = useDexProgress();
+const { box, caught, imported, training, toggleDexCaught } = useDexProgress();
 const closeButton = ref<HTMLButtonElement | null>(null);
 const sheet = ref<HTMLElement | null>(null);
 let opener: HTMLElement | null = null;
@@ -374,11 +375,12 @@ onUnmounted(() => {
                 type="button"
                 class="pc-btn pc-btn-sm"
                 :class="{ 'qd-caught': caught.has(selectedMon.id) }"
-                :aria-label="t('标记已抓', 'Mark caught')"
+                :disabled="imported.has(selectedMon.id)"
+                :aria-label="imported.has(selectedMon.id) ? t('存档已抓', 'Caught in save') : t('标记已抓', 'Mark caught')"
                 :aria-pressed="caught.has(selectedMon.id)"
                 @click="toggleDexCaught(selectedMon.id)"
               >
-                {{ caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught') : t('未抓', 'Uncaught') }}
+                {{ imported.has(selectedMon.id) ? t('✓ 存档已抓', '✓ Caught in save') : caught.has(selectedMon.id) ? t('✓ 已抓', '✓ Caught') : t('未抓', 'Uncaught') }}
               </button>
               <button
                 v-if="quickDexHistory.length"
@@ -428,6 +430,8 @@ onUnmounted(() => {
                   <span v-if="showCatTag(selectedMon)">{{ catDisplayLabel(selectedMon) }}</span>
                   <span>{{ regionName(selectedMon.region) }}</span>
                 </div>
+                <BoxTraining v-if="training.has(selectedMon.id)" :status="training.get(selectedMon.id)" />
+                <span v-else-if="box" class="pc-meta">{{ t('当前未持有此形态', 'This form is not currently owned') }}</span>
                 <div class="qd-dex-line">
                   <span v-if="!isEn">{{ selectedMon.nameEn }}</span>
                   <span v-if="monGenus(selectedMon)">{{ monGenus(selectedMon) }}</span>

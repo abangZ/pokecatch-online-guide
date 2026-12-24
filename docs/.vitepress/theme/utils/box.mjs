@@ -32,7 +32,7 @@ export function parseBox(text){
   check(input && Array.isArray(input.mons) && (input.mons.length||input.under?.slots?.length||input.pension?.mons?.length));
   if(input.format===undefined){
     // Project raw saves only. A truncated export would lose its source and away flags.
-    check(!('shinyDex' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
+    check(!('shinyDex' in input)&&!('caughtDex' in input)&&input.mons.every(m=>m&&typeof m==='object'&&!('source' in m||'away' in m)));
   }
   const box=input.format===undefined?pickBox(input):input;
   check(box.format==='pc-box-1'&&Array.isArray(box.shinyDex)&&box.shinyDex.every(Number.isInteger)&&
@@ -48,6 +48,10 @@ export function parseBox(text){
     return {id,level,rank,shiny,source,away,up,h,ban:[...new Set(ban)]};
   });
   const result={format:box.format,autoSwitch:box.autoSwitch,shinyDex,mons};
+  if(box.caughtDex!==undefined){
+    check(Array.isArray(box.caughtDex)&&box.caughtDex.every(Number.isInteger));
+    result.caughtDex=[...new Set(box.caughtDex.filter(id=>Object.hasOwn(db.stats,id)))];
+  }
   if(box.mega!==undefined)result.mega=megaSnapshot(box.mega);
   if(box.factoryIndices!==undefined){
     check(Array.isArray(box.factoryIndices)&&box.factoryIndices.every(i=>

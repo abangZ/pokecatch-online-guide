@@ -1,5 +1,9 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, toRefs, watch } from 'vue';
+import { withBase } from 'vitepress';
+import { useDexProgress } from '../utils/dexProgress';
+import { rememberFilters } from '../utils/rememberFilters';
+import BoxTraining from './BoxTraining.vue';
 import meta from '../../data/meta.json';
 import { version } from '../../data/win-rules.json';
 import { useLocale } from '../utils/i18n';
@@ -9,19 +13,23 @@ import { openQuickDex } from '../utils/quickDex';
 import { moveName } from './BoxMoveSettings.vue';
 import PokedexSprite from './PokedexSprite.vue';
 
-const { t, tf, typeName, pokeName, isEn } = useLocale();
+const { t, tf, typeName, pokeName, isEn, localePath } = useLocale();
+const { box, error, training, imported } = useDexProgress();
 const type = ref('normal');
 const mode = ref('overall');
 const stabOnly = ref(false);
-const defaults = { rarity: 'all', excludeLegend: false, excludeMega: false };
+const defaults = { rarity: 'all', excludeLegend: false, excludeMega: false, hideDone: false };
 const filters = reactive({ ...defaults });
+rememberFilters('pc-power-ranking-filters', { type, mode, stabOnly, ...toRefs(filters) }, {
+  type: ['all', ...Object.keys(meta.types)], mode: ['overall', 'damage'], rarity: ['all', ...RARITY_ORDER]
+});
 const query = ref('');
 const pageSize = 20;
 const limit = ref(pageSize);
 const ranking = computed(() => powerRanking({ type: type.value, mode: mode.value, stabOnly: stabOnly.value }));
-const filtered = computed(() => filterRanking(ranking.value, filters));
+const filtered = computed(() => filterRanking(ranking.value, filters, training.value));
 const matches = computed(() => searchRanking(filtered.value, query.value));
-watch([type, mode, stabOnly, filters, query], () => { limit.value = pageSize; });
+watch([type, mode, stabOnly, filters, query, training], () => { limit.value = pageSize; });
 
 function clearFilters() {
   Object.assign(filters, defaults);
@@ -45,6 +53,7 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
       <p>{{ t('期望伤害 = 物攻或特攻 × 招式威力 × 命中率 × 本系加成。命中率按百分比保留两位小数，本系招式乘 1.5。每个形态只取所选属性下期望伤害最高的可用招式。', 'Expected damage = Attack or Sp. Atk × power × accuracy × same-type bonus. Accuracy uses two decimal places as a percentage. Same-type moves get a 1.5× bonus. Each form uses its best eligible move for the selected type.') }}</p>
       <p>{{ t('耐久 = 战斗 HP × √(防御 × 特防)。将期望伤害与耐久相乘，再除以当前属性和本系条件下的最高乘积，乘 100 得到综合分。搜索和切换排序不改变分数。', 'Bulk = battle HP × √(Defense × Sp. Def). Multiply expected damage by bulk, divide by the highest product for the current type and same-type filter, then multiply by 100. Searching and sorting preserve scores.') }}</p>
       <p>{{ t('排除传说会隐藏传说宝可梦和幻兽的所有形态，排除超级也会隐藏原始回归。按稀有度筛选或排除宝可梦后，名次按筛选结果重排，综合分保持不变。', 'Exclude Legendaries hides all Legendary and Mythical forms. Exclude Megas also hides Primal forms. Rarity and exclusion filters update ranks but keep the original scores.') }}</p>
+      <p>{{ t('练度来自我的 Box，不计入评分。同形态优先显示异色，再按等阶、等级、最高口味选一只。异色、R5、Lv.100 且单项口味满 20% 时，标记为已培养完成。', 'My Box shows training separately from scores. Each form prioritizes Shiny, then rank, level and highest taste. A fully trained Pokémon is Shiny, R5, Lv.100 with one taste at 20%.') }}</p>
       <p>{{ t('按非异色、无口味加成计算，不计克制、对手防御、天气或招式附加效果。百变怪的输出取决于变身目标，不参与排名。', 'Uses non-Shiny stats without taste bonuses. Excludes type matchups, enemy defenses, weather and secondary effects. Ditto depends on its target and is excluded.') }}</p>
     </details>
 
@@ -80,6 +89,12 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
       </div>
     </div>
 
+    <div class="box-line">
+      <a :href="withBase(localePath('/tools/box'))">{{ box ? t('我的 Box', 'My Box') : t('导入我的 Box 查看练度', 'Import My Box to see training') }} →</a>
+      <span v-if="error" role="status">{{ error }}</span>
+      <label v-if="box"><input v-model="filters.hideDone" type="checkbox" />{{ t('隐藏已培养完成', 'Hide fully trained') }}</label>
+    </div>
+
     <div v-if="matches.length" class="pc-table-wrap">
       <table class="pc-table" :aria-label="t('战力榜', 'Power rankings')">
         <thead>
@@ -105,6 +120,8 @@ const searchLabel = computed(() => t('搜索中英文名或 #编号', 'Search by
                     <span class="pc-rarity-pill" :class="'is-' + row.rarity">{{ rarityLabel(row.rarity, isEn) }}</span>
                   </span>
                   <small>#{{ row.number }} · {{ row.mon.types.map(key => typeName(key)).join(' / ') }}</small>
+                  <BoxTraining v-if="training.has(row.mon.id)" :status="training.get(row.mon.id)" />
+                  <small v-else-if="box">{{ imported.has(row.mon.id) ? t('已登记 · 未持有', 'Logged · Not owned') : t('未持有', 'Not owned') }}</small>
                 </span>
               </button>
             </td>
@@ -153,7 +170,10 @@ summary .pc-badge { float: right; }
 .types { gap: 6px; margin: 12px 0; }
 .types .pc-chip { padding: 0 10px; gap: 0; }
 i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; border: 1px solid #0002; }
-.toolbar { margin-bottom: 12px; gap: 10px 14px; }
+.toolbar { gap: 10px 14px; }
+.box-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 10px 0 12px; font-size: 13px; }
+.box-line a { color: var(--accent); font-weight: 700; }
+.pokemon button > span { max-width: 300px; }
 .toggles { column-gap: 14px; }
 .search { flex: 1 1 250px; min-width: 0; }
 label { cursor: pointer; gap: 6px; }

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { withBase } from 'vitepress';
+import { rememberFilters } from '../utils/rememberFilters';
+import BoxTraining from './BoxTraining.vue';
 import pokedexFull from '../../data/pokedex-full.json';
 import layout from '../../data/pokedex-grid.json';
 import { buildDexSearch, type Acquisition, type DexNote, type ItemSource } from '../utils/pokedexSearch';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
-import { pokedexRegion } from '../utils/pageContext';
+import { DEX_REGIONS, pokedexRegion } from '../utils/pageContext';
 import { closeQuickDex, openQuickDex, quickDexId } from '../utils/quickDex';
 import { formatDexNum, readDexStorage, useDexProgress, writeDexStorage } from '../utils/dexProgress';
 import { useLocale } from '../utils/i18n';
@@ -13,7 +16,7 @@ import PokedexSprite from './PokedexSprite.vue';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import PokedexGameGrid from './PokedexGameGrid.vue';
 
-const { t, tf, isEn, pokeName, typeName, regionName } = useLocale();
+const { t, tf, isEn, pokeName, typeName, regionName, localePath } = useLocale();
 
 type EvoLink = { id: number; nameZh: string; nameEn?: string; cond: string; condEn?: string; itemSource?: ItemSource };
 type MoveBrief = { lv: number; nameZh: string; nameEn?: string; type: string; typeZh: string; typeEn?: string; power: number };
@@ -113,8 +116,13 @@ const typeFilter = ref('all');
 const sortBy = ref<'num' | 'catch-asc' | 'catch-desc' | 'bst-desc'>('num');
 const query = ref('');
 const searchInput = ref<HTMLInputElement>();
-const caught = useDexProgress();
+const { box, error, training, caught } = useDexProgress();
 const caughtFilter = ref<'all' | 'uncaught' | 'caught'>('all');
+rememberFilters('pc-dex-filters', { regionFilter, typeFilter, catFilter, rarityFilter, sortBy, caughtFilter }, {
+  regionFilter: DEX_REGIONS, typeFilter: ['all', ...Object.keys(typeMap)],
+  catFilter: catOptions.value.map(c => c.key), rarityFilter: ['all', ...RARITY_ORDER],
+  sortBy: ['num', 'catch-asc', 'catch-desc', 'bst-desc'], caughtFilter: ['all', 'uncaught', 'caught']
+});
 const pageSize = 48;
 const visibleLimit = ref(pageSize);
 
@@ -133,7 +141,6 @@ function catDisplayLabel(p: DexEntry): string {
 }
 
 function setView(next: typeof view.value) {
-  if (next !== view.value) caughtFilter.value = 'all';
   view.value = next;
   writeDexStorage(VIEW_KEY, next);
 }
@@ -454,11 +461,16 @@ function clearFilters() {
         </button>
       </div>
     </div>
+    <div class="dex-box-info">
+      <a :href="withBase(localePath('/tools/box'))">{{ box ? t('我的 Box', 'My Box') : t('导入我的 Box，同步已抓和练度', 'Import My Box to sync catches and training') }} →</a>
+      <span v-if="error" role="status">{{ error }}</span>
+      <span v-else-if="box && !box.caughtDex">{{ t('旧版 Box 仅含当前持有和异色登记。重新导入游戏存档可补齐历史捕获。', 'Legacy Box includes owned Pokémon and Shiny records. Import a game save to include past catches.') }}</span>
+      <span v-else-if="box">{{ t('已抓包含存档记录和手动标记。练度只显示当前持有的个体。', 'Caught includes save records and manual marks. Training is shown for owned Pokémon only.') }}</span>
+    </div>
     <PokedexGameGrid
       v-if="view === 'grid'"
       :filters-active="filtersActive"
       :caught-filter="caughtFilter"
-      :caught="caught"
       :matches="matchesGridEntry"
       :exact-ids="matches.exact"
       @clear="clearFilters"
@@ -527,6 +539,7 @@ function clearFilters() {
           </div>
         </div>
 
+        <BoxTraining v-if="training.has(p.id)" :status="training.get(p.id)" />
         <div class="dc-metrics">
           <span class="pc-badge" :class="catchBadgeClass(p)">
             {{ catchLabel(p) }}
@@ -623,6 +636,8 @@ function clearFilters() {
   .dex-categories .pc-seg-btn { padding-inline: 4px; }
 }
 
+.dex-box-info { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 0; font-size: 13px; color: var(--pc-muted); }
+.dex-box-info a { font-weight: 700; color: var(--accent); }
 .dc-caught { color: var(--pc-ok); font-size: 13px; font-weight: 700; }
 .dex-card .dc-rarity, .dex-card .dc-cat, .dex-card .pc-meta, .dex-card .pc-type-pill, .dex-card .pc-badge {
   font-size: 13px;
