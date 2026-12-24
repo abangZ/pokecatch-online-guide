@@ -37,15 +37,17 @@ export function powerRanking({ type = 'normal', stabOnly = false, mode = 'overal
   }));
 }
 
-// Keep the same scoring baseline across roster filters. Search runs after ranking.
+// Roster filters set the ranks. Hiding completed entries and searching only affect visibility.
 export function filterRanking(rows, { rarity = 'all', excludeLegend = false, excludeMega = false, hideDone = false }, training) {
-  if (rarity === 'all' && !excludeLegend && !excludeMega && !hideDone) return rows;
-  return rows.filter(row =>
-    (rarity === 'all' || row.rarity === rarity) &&
-    (!excludeLegend || !(row.mon.legendary || row.mon.mythical)) &&
-    (!excludeMega || !row.mega) &&
-    (!hideDone || !training?.get(row.mon.id)?.done)
-  ).map((row, index) => ({ ...row, rank: index + 1 }));
+  let ranked = rows;
+  if (rarity !== 'all' || excludeLegend || excludeMega) {
+    ranked = rows.filter(row =>
+      (rarity === 'all' || row.rarity === rarity) &&
+      (!excludeLegend || !(row.mon.legendary || row.mon.mythical)) &&
+      (!excludeMega || !row.mega)
+    ).map((row, index) => ({ ...row, rank: index + 1 }));
+  }
+  return hideDone ? ranked.filter(row => !training?.get(row.mon.id)?.done) : ranked;
 }
 
 export function searchRanking(rows, query) {

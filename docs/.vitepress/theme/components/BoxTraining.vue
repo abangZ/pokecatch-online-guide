@@ -1,4 +1,5 @@
 <script setup>
+import { cap, maxRank } from '../../data/win-rules.json';
 import { useLocale } from '../utils/i18n';
 
 defineProps({ status: { type: Object, required: true }, compact: Boolean });
@@ -8,7 +9,10 @@ const flavors = { atk: ['辣', 'Spicy'], spa: ['涩', 'Dry'], def: ['酸', 'Sour
 
 <template>
   <span class="box-training" :class="{ compact, complete: status.done }">
-    <span class="build">Lv.{{ status.level }} R{{ status.rank }}</span>
+    <span class="build">
+      <span :class="{ maxed: status.level === cap }">Lv.{{ status.level }}</span>
+      <span :class="{ maxed: status.rank === maxRank }">R{{ status.rank }}</span>
+    </span>
     <span :class="{ shiny: status.shiny }">{{ status.shiny ? t('★ 异色', '★ Shiny') : t('普通色', 'Regular') }}</span>
     <span v-for="taste in status.tastes" :key="taste.key" class="flavor">
       {{ t(...flavors[taste.key]) }} {{ taste.percent }}%
@@ -24,7 +28,13 @@ const flavors = { atk: ['辣', 'Spicy'], spa: ['涩', 'Dry'], def: ['酸', 'Sour
   font-size: 12px; line-height: 1.4; font-weight: 600; font-variant-numeric: tabular-nums;
   color: var(--pc-muted);
 }
-.build { color: var(--vp-c-text-1); }
+.build { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px; }
+.build > span {
+  padding: 0 5px; line-height: 18px; border: 1px solid var(--pc-border-strong);
+  border-radius: 4px; text-align: center; white-space: nowrap;
+}
+.build > span:first-child { min-width: 52px; }
+.build .maxed { background: #087653; border-color: #087653; color: #fff; font-weight: 800; }
 .shiny { color: var(--pc-warn); }
 .flavor { color: var(--pc-purple); }
 .complete strong { color: var(--pc-ok); }
@@ -32,5 +42,6 @@ const flavors = { atk: ['辣', 'Spicy'], spa: ['涩', 'Dry'], def: ['酸', 'Sour
   width: 100%; justify-content: center; gap: 1px 5px; margin-top: 3px;
   padding-block: 3px; border-top: 1px solid var(--pc-border); overflow-wrap: anywhere;
 }
-.compact .build { width: 100%; }
+.compact .build { width: 100%; gap: 2px; font-size: 11px; }
+.compact .build > span { min-width: 0; padding: 0 2px; line-height: 16px; }
 </style>
