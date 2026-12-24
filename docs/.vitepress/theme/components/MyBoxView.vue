@@ -187,7 +187,7 @@ function backup(){
         </ol>
         <p>{{ t('iOS 尚未验证。也可以用电脑导出，再将文件传到手机导入。','iOS is untested. You can also export on a computer and transfer the file to your phone.') }}</p>
       </div>
-      <small>{{ t('只读书签提取宝可梦、派遣与寄养、异色图鉴、超级石与掉落进度、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports Pokémon, assignments, Day Care, shiny dex, Mega Stones and drop progress, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
+      <small>{{ t('只读书签提取宝可梦、派遣与寄养、已抓和异色图鉴编号、超级石与掉落进度、自动换人、地区连接、地下进度和工厂占用，不改写游戏。Box 文件不能恢复游戏进度。','The read-only bookmark exports Pokémon, assignments, Day Care, caught and Shiny Dex IDs, Mega Stones and drop progress, auto-switch, region link, Underground progress and Factory occupancy. It leaves the game unchanged. The Box file cannot restore game progress.') }}</small>
     </details>
     <details v-if="!preview">
       <summary>{{ t('已有 JSON 或无法使用书签','Paste JSON or import without a bookmark') }}</summary>

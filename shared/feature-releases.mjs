@@ -6,6 +6,7 @@ const baseline=(zh,en)=>[{
 }];
 export const releases={
   'reference/power-ranking':[
+    entry('1.2.0','2026-12-24','记住筛选和排序，按形态显示我的 Box 练度，可隐藏已培养完成的异色宝可梦。','Remember filters and sorting, see training from My Box by form and hide fully trained Shiny Pokémon.'),
     entry('1.1.0','2026-12-23','名称旁新增彩色稀有度标签。可按稀有度筛选，也可分别排除传说和幻兽、超级进化和原始回归。','Color-coded rarity labels now appear beside each name. Filter by rarity and independently hide Legendary and Mythical Pokémon or Mega and Primal forms.'),
     entry('1.0.0','2026-12-23','按招式属性查看 100 级宝可梦的综合榜和伤害榜，可筛选本系招式，搜索名称或编号查看名次。','Compare level 100 Pokémon by overall score or expected damage for each move type. Filter by same-type moves and look up rankings by name or number.')
   ],
@@ -101,6 +102,7 @@ export const releases={
   ],
 
   'tools/box':[
+    entry('1.7.0','2026-12-24','导入游戏存档和使用新版书签导出时保留已抓图鉴编号。旧 Box 仍可同步持有个体和异色登记。','Game save imports and updated bookmark exports retain caught Dex IDs. Older Boxes still sync owned Pokémon and Shiny records.'),
     entry('1.6.0','2026-12-22','读取游戏存档时在本地计算超级石掉落次数。精简 Box 保留预测结果，不含训练家身份信息。','Calculate Mega Stone drops locally from game saves. The portable Box includes counts without trainer identifiers.'),
     entry('1.5.0','2026-12-22','从游戏存档、新版导出书签或助手同步超级石持有情况和掉落进度。','Sync Mega Stone ownership and drop progress from a save, updated bookmark or helper.'),
     entry('1.4.0','2026-12-22','支持游戏存档、压缩导出和助手传入的精简 Box。确认导入后同步异色交换推荐。','Preview game saves, packed exports and Box transfers from the helper. Confirm to update Shiny trade recommendations.'),
@@ -249,6 +251,7 @@ export const releases={
     ...baseline('查看超级进化条件和可用形态。','Check Mega Evolution requirements and available forms.')
   ],
   'reference/pokedex':[
+    entry('1.2.0','2026-12-24','图鉴合并存档和手动已抓记录，格子、卡片与详情显示持有个体的练度。重新打开时保留筛选。','Combine save records and manual marks. View training in the grid, cards and details, with filters restored on return.'),
     entry('1.1.0','2026-12-22','导入后区分新增标记和累计标记，编号说明可以按需展开。','After importing, check newly marked entries separately from the total. Expand the numbering guide when needed.'),
     ...baseline('检索宝可梦并查看个体资料。','Search the Pokédex and inspect Pokémon details.')
   ],

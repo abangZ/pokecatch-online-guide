@@ -6,6 +6,9 @@ import './atlas.css';
 import QuickDexModal from './components/QuickDexModal.vue';
 import SiteFooterLine from './components/SiteFooterLine.vue';
 import { useLocale } from './utils/i18n';
+import { provideDexProgress } from './utils/dexProgress';
+
+provideDexProgress();
 
 const { Layout } = DefaultTheme;
 const { page } = useData();
