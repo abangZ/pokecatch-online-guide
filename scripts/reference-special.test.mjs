@@ -27,12 +27,12 @@ const src = readFileSync(new URL('../../cache/app.js', import.meta.url), 'utf8')
 const reference = verifyReferenceBuild(src);
 const { version, build, sha256 } = reference;
 const { shinySystemOffers, shinyPlayerOffers, tradeMarket, separateNormalCapture } = referenceFeatures(reference);
-const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808'].includes(build);
+const correctedHelp = ['725f2cd2bb', '921f27e475', '34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(build);
 const legacyBoard = shinySystemOffers && !tradeMarket;
 const legacyListing = shinyPlayerOffers && !tradeMarket;
 const source = { sourceVersion: version, build, sha256 };
 special.checkTradeSource(source);
-const { worldTrade } = tradeInfoFor(version, build);
+const { worldTrade } = tradeInfoFor(version, build, sha256);
 // Both 0.6.26 builds introduced the extended pity tables. Keep the expected
 // generation independent of the generated guide and the trade mechanics.
 const modern = !['293b5bb7e4', 'c3fc96bd86'].includes(build);
@@ -439,7 +439,7 @@ test('未知图腾：旧档单一形态的城都图鉴判定与 28 种收集分�
 
 test('冬日异色蛋：日历开放上限和卡洛斯家族归属', () => {
   const { FIRST, LAST, UPTO, TO } = g.CONFIG.NOEL;
-  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, 24, '2027-01-01T00:00:00+01:00']);
+  assert.deepEqual([FIRST, LAST, UPTO, TO], [6, 25, build === 'd26d21e3d6' ? 25 : 24, '2027-01-01T00:00:00+01:00']);
   for (const [base, evo] of [[698, 699], [712, 713]]) {
     assert.equal(g.Game.regionOfDex(base), 'kalos');
     assert.equal(g.Game.candyFamily(evo), base);
@@ -486,7 +486,7 @@ test('代欧奇希斯普通优先、UTC 周一轮换、分形态捕获记录', (
   }
   assert.equal(special.deoxysWeek(g.Game.time()).id, g.LegendZones.eliteFoe(zone));
   state.elite = { 386: { t: 5, cxf: { 38601: { won: true }, 38602: { won: true, caught: true } } } };
-  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), build === '34d9d7d808' ? [2, 2, 3, 2] : [1, 2, 3, 1]);
+  assert.deepEqual([...zone.forms].map(id => g.LegendZones.chromaStage(386, id)), ['34d9d7d808', '3414d6b575', '3d4b31f6fd', '9e78ef7b17', 'd26d21e3d6'].includes(build) ? [2, 2, 3, 2] : [1, 2, 3, 1]);
 });
 
 test('盖诺赛克特卡带对应阶数，缺任一捕获条件不能挑战', () => {
@@ -666,7 +666,11 @@ test('模拟图鉴深链：只展开目标卡片，并返回原形态 ID', async
     assert.equal(patterns.includes('#66603') && patterns.includes(en ? 'at random' : '随机选一种'), modern);
     location.href = 'https://example.invalid/reference/secrets#col-unown';
     const unown = await renderToString(createSSRApp(component));
-    assert.ok(unown.includes(modern ? (en ? 'Any registered form' : '登记任一形态') : (en ? 'Only Unown A' : '按 A 形态')));
+    assert.ok(unown.includes(modern ? (en ? 'Owning any form' : '持有任一形态') : (en ? 'Only Unown A' : '按 A 形态')));
+    if (modern) {
+      assert.ok(unown.includes(en ? 'once across all letters' : '多个字母只计 1 种'));
+      assert.ok(patterns.includes(en ? 'one Kalos Shiny Dex entry' : '卡洛斯异色图鉴增加 1 种'));
+    }
     assert.ok(unown.includes(en ? 'all 28 forms' : '集齐全部 28 种形态'));
     location.href = 'https://example.invalid/reference/secrets#east-christmas-gifts';
     const gifts = await renderToString(createSSRApp(component));

@@ -15,9 +15,14 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
       [id,Array.isArray(row)?{caught:row[0],shiny:row[3]}:row])):s.dex;
     s={...s,mons,dex};
   }else if(s.fmt!=null)throw new RangeError('Unknown save version');
-  const mons=[];
+  const mons=[],factoryIndices=[],indices=new Map();
+  const run=s.candy?.run;
   const stats=['atk','spa','def','spd','spe'];
   function add(m,source){
+    // Loan copies in an expedition never become owned when it returns.
+    if(m.lent)return;
+    if(source==='box'&&m.uid!=null)indices.set(m.uid,mons.length);
+    if(source==='box'&&run&&m.uid!=null&&run.mons.some(entry=>entry.src===m.uid))factoryIndices.push(mons.length);
     const reg=m.reg==='kanto2'?'johto':m.reg||'kanto';
     const up={};
     for(const k of stats)if(m.taste?.up?.[k])up[k]=Number(m.taste.up[k]);
@@ -31,16 +36,70 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
   const shinyDex=Object.keys(s.dex??{}).filter(id=>s.dex[id]?.shiny).map(Number);
   // Keep only exact caught IDs. Seen entries alone do not count as captures.
   const caughtDex=s.dex && Object.keys(s.dex).filter(id=>s.dex[id]?.caught>0||s.dex[id]?.shiny).map(Number);
-  // Retain capacity and progression only. A fresh day never needs the send log.
+  // Game.inDex also counts pending trades. They affect the picture only, never the roster.
+  let dexDisplay;
+  if(s.dex&&s.seen){
+    const held=new Set(mons.map(m=>m.id)),shinyHeld=new Set(mons.filter(m=>m.shiny).map(m=>m.id));
+    for(const entry of [s.tradeOut,s.tradeIn,...s.worldOuts??[],...s.mktOut??[]]){
+      if(entry?.mon)held.add(Number(entry.mon.id));
+      if(entry?.mon?.shiny)shinyHeld.add(Number(entry.mon.id));
+    }
+    // The 17 plate forms of Arceus also satisfy ownership of a registered #493.
+    for(const ids of [held,shinyHeld])for(const id of ids)if(id>=49301&&id<=49317)ids.add(493);
+    const caught=[],seen=[];
+    for(const id of new Set([...Object.keys(s.dex),...Object.keys(s.seen)])){
+      if(s.dex[id]&&held.has(Number(id)))caught.push(Number(id));
+      else if(s.dex[id]||s.seen[id])seen.push(Number(id));
+    }
+    dexDisplay={caught,seen};
+    // Shiny history drives the bonus. Portraits use the current shiny owners
+    // (including pending trades) and the separate shiny sightings instead.
+    if(s.seenShiny){
+      const history=new Set([...shinyDex,...Object.keys(s.seenShiny).filter(id=>s.seenShiny[id]).map(Number)]);
+      dexDisplay.shiny={caught:[...shinyHeld],seen:[...history].filter(id=>!shinyHeld.has(id))};
+    }
+  }
+  // Project temporary assignments to owned offsets only. Never export game IDs or the send log.
   const under=s.under;
   const underground=under&&{
     extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
     best:under.best??0
   };
-  // A running factory stores the source UID. Keep only original Box offsets.
-  const run=s.candy?.run;
-  const factoryIndices=run&&s.mons.flatMap((m,i)=>
-    m.uid!=null&&run.mons.some(entry=>entry.src===m.uid)?[i]:[]);
+  if(underground){
+    const own=team=>Array.isArray(team)?team.filter(uid=>indices.has(uid)).map(uid=>indices.get(uid)):[];
+    const road=own(s.road);
+    const raid=[...new Set(Object.entries(s.eventTeams??{}).flatMap(([key,team])=>key.startsWith('raid:')?own(team):[]))];
+    const drafts=Array.from({length:underground.slots},(_,i)=>own(s.eventTeams?.['under:'+i]));
+    if(road.length||raid.length||drafts.some(team=>team.length))underground.assignments={road,raid,drafts};
+  }
+  // Keep the new ladder separate from legacy rewards. No timestamps, party
+  // snapshots, game UIDs, or information about other players leave the game.
+  let eliteProgress;
+  if('adv' in s||s.elite||s.eliteLeague){
+    const tiers=[1,2,3,4,5];
+    const zones={},leagues={};
+    for(const [id,row] of Object.entries(s.elite??{})){
+      if(!row||!Number.isInteger(Number(id)))continue;
+      const got=tiers.map(i=>['gem','item','frame','capture','shiny'].includes(row.got?.[i])?row.got[i]:'');
+      zones[id]={best:row.r?row.r.t??0:row.t??0,got,captured:!!row.mc?.caught||got[0]==='capture'};
+    }
+    for(const [region,row] of Object.entries(s.eliteLeague??{})){
+      if(!row||!['kanto','johto','hoenn','sinnoh','unova','kalos'].includes(region))continue;
+      const gems=tiers.map(i=>row.gems?.[i]===null?null:row.gems?.[i]??'');
+      leagues[region]={best:row.t??0,gems};
+    }
+    eliteProgress={zones,leagues};
+    // 0.6.313 Game.regionDone uses the final league chapter index or its
+    // champion badge. Project only the unlocks, never the adventure log.
+    if('adv' in s){
+      const badges=s.adv?.badges??[];
+      const ends=[['kanto',13,'Maître'],['johto',29,'Maître Johto'],['hoenn',47,'Maître Hoenn'],
+        ['sinnoh',64,'Maître Sinnoh'],['unova',82,'Maître Unys'],['kalos',100,'Maître Kalos']];
+      const regions=ends.filter(([,last,badge])=>s.adv?.unlocked>last||badges.includes(badge)).map(([key])=>key);
+      eliteProgress.access={underground:badges.includes('Forêt'),regions,
+        forms:[386,38601,38602,38603].every(id=>!!s.dex?.[id])};
+    }
+  }
   const mega=s.mega && selectMega({
     ...s.mega, exact:undefined, stoneDry:under?.stoneDry, opened:under?.opened?.[4], battles:s.stats?.battles,
     tower:Math.max(s.tower?.top??0,s.tower?.best?.floor??0), coins:s.casino?.push?.mc,
@@ -52,7 +111,7 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
     const exact=predict(mega,s.trainer);
     if(exact)mega.exact=exact;
   }
-  return {format:'pc-box-1',mons,shinyDex,...caughtDex&&{caughtDex},autoSwitch:s.autoSwitch!==false,...mega&&{mega},
+  return {format:'pc-box-1',ownedOnly:true,mons,shinyDex,...dexDisplay&&{dexDisplay},...eliteProgress&&{eliteProgress},...caughtDex&&{caughtDex},autoSwitch:s.autoSwitch!==false,...mega&&{mega},
     linkTo:s.link?.to??null,...underground&&{underground},...run&&{factoryIndices}};
 }
 

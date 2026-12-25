@@ -25,12 +25,15 @@ test('wrapped, packed and plain saves project the same private-data-free Box', (
 
 test('transfer only previews a matching reply from the opener once', () => {
   const origin='https://pokecatch-online.app', id='00000000-0000-4000-8000-000000000000';
-  const box=read({mons:[{id:25,level:5}]});
+  // Helper 1.0.17 predates ownedOnly, dexDisplay and eliteProgress.
+  const member={level:76,rank:0,shiny:false,source:'box',away:false,up:{},h:'',ban:[]};
+  const box={format:'pc-box-1',autoSwitch:true,shinyDex:[],linkTo:null,
+    mons:[25,90125,172].map(id=>({...member,id})),factoryIndices:[2]};
   const events=new EventTarget(), messages=[], previews=[];
   const opener={postMessage(...args){messages.push(args);}};
   const win=Object.assign(events,{opener,location:{hash:'#transfer='+id+'&game='+origin},
     history:{replaceState(){}},setTimeout,clearTimeout});
-  const stop=receiveBox(win,text=>previews.push(JSON.parse(text)),()=>assert.fail());
+  const stop=receiveBox(win,text=>previews.push(parseBox(text)),()=>assert.fail());
   const send=(source=opener,from=origin,key=id)=>events.dispatchEvent(Object.assign(new Event('message'),
     {source,origin:from,data:{type:'pc-box-preview',box,id:key}}));
   assert.deepEqual(messages,[[{type:'pc-box-ready',id},origin]]);

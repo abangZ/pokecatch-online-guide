@@ -1,10 +1,17 @@
 import rules from '../../data/win-rules.json' with {type:'json'};
+import targets from '../../data/win-targets.json' with {type:'json'};
 import {available} from './winModes.mjs';
 import {isGenesectDrive} from './challengeForms.mjs';
 
-// CONFIG and LegendZones, audited in research/capture-clock against this build.
+// CONFIG and LegendZones, audited in research/capture-clock and rechecked with 0.6.32.
 // A normal zone with areas repeats four wild nodes before each boss. Elite
 // captures (including chroma) skip those nodes even in the same location.
+const auditedBuild=(rules.build==='34d9d7d808'&&rules.version==='0.6.292')||
+  (rules.build==='3414d6b575'&&rules.version==='0.6.31')||
+  (rules.build==='3d4b31f6fd'&&rules.version==='0.6.311')||
+  (rules.build==='9e78ef7b17'&&rules.version==='0.6.313')||
+  (rules.build==='d26d21e3d6'&&rules.version==='0.6.32'&&
+    rules.sha256==='a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5');
 const approach=new Set([145,144,146,150,250,249,251,377,378,379,385,480,482,483,484,485,492,49201,384]);
 const gates=new Map([
   [483,'day'],[484,'night'],[643,'day'],[644,'night'],[648,'day'],[64801,'night'],
@@ -23,7 +30,7 @@ export function captureClock(condition,stats,{speed=1}={}){
   const {target,tier}=condition;
   const mode=condition.mode==='elite'?condition.encounter:condition.mode;
   const empty={battleSeconds:null,battleElapsedSeconds:null,expectedSeconds:null,expectedElapsedSeconds:null};
-  if(rules.build!=='34d9d7d808'||rules.version!=='0.6.292'||
+  if(!auditedBuild||
     !['zone','mega','chroma','roam','chapterRaid','worldCatch'].includes(mode)||
     (mode==='zone'&&tier>0)||
     !(available[mode].some(z=>z.id===target)||mode==='chroma'&&isGenesectDrive(target))){
@@ -62,4 +69,40 @@ export function captureClock(condition,stats,{speed=1}={}){
   return {...ball,status:'continuous',expectedRuns:1/q,expectedThrows:1/catchRate,
     expectedLoops:loops,expectedSteps,expectedSeconds:seconds(expectedSteps),
     expectedElapsedSeconds:seconds(expectedSteps-1)};
+}
+
+// The first figure always uses the unboosted ball. Attempts and time instead
+// follow the simulated throw (notably the optional roaming Master Ball).
+const baseRates={zone:targets.normalCatch,chroma:targets.catchRate,mega:targets.catchRate,
+  roam:targets.roamCatch,worldCatch:targets.world.catch};
+
+/** Four metrics for simulate() or plan.selected. Times are active 4x step
+ * budgets. Only continuous estimates include observed retry transitions.
+ * Boss-only totals assume repeated entries in the same state, excluding the
+ * approach, resets between encounters, availability gaps and search time.
+ */
+export function captureMetrics(condition,stats){
+  const empty={baseRate:null,battleSeconds:null,attempts:null,totalSeconds:null,scope:'unsupported'};
+  if(!condition||!auditedBuild)return empty;
+  const mode=condition.mode==='elite'?condition.encounter:condition.mode;
+  // Daily raids have a pity counter, and no verified step count in this model.
+  if(condition.mode==='raid'&&available.raid.some(row=>row.id===condition.target)){
+    return {...empty,baseRate:targets.raid.catch};
+  }
+  const clock=captureClock(condition,stats,{speed:4});
+  if(clock.status==='unsupported'||mode==='chapterRaid')return empty;
+  const baseRate=baseRates[mode];
+  const {battleSeconds,catchChance}=clock;
+  if(battleSeconds==null){
+    // A legacy simulation can still have a measured win rate without steps.
+    const {n,rate,catchRate}=stats??{};
+    const attempts=n>0&&rate>0&&rate<=1&&catchRate>0&&catchRate<=1?1/(rate*catchRate):null;
+    return {...empty,baseRate,attempts};
+  }
+  if(clock.status==='continuous'){
+    return {baseRate,battleSeconds,attempts:clock.expectedRuns,totalSeconds:clock.expectedSeconds,scope:'continuous'};
+  }
+  const attempts=catchChance>0?1/catchChance:null;
+  const bossOnly=['approach','roaming','world-window'].includes(clock.status);
+  return {baseRate,battleSeconds,attempts,totalSeconds:bossOnly?battleSeconds*attempts:null,scope:'boss-only'};
 }

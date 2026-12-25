@@ -39,8 +39,8 @@ const party = computed(() => {
   if (mode === 'bloc') return report.recommended.team;
   if (mode === 'elite') return report.plans[0].order.map(member);
   if (mode === 'candy') return report.recommendation.team;
-  const first = report[props.dispatchPlan].trips[0];
-  return first ? first.order.map(member) : [];
+  const first = report[props.dispatchPlan].trips.find(trip => !trip.protected);
+  return first ? first.order.map(key => key.startsWith('loan:') ? first.loan : member(key)) : [];
 });
 </script>
 

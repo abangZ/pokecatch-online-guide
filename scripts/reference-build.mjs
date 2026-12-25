@@ -47,6 +47,31 @@ const references = [
     version: '0.6.292', build: '34d9d7d808',
     sha256: '34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919',
     features: features29
+  },
+  {
+    version: '0.6.31', build: '3414d6b575',
+    sha256: 'b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a',
+    features: features29
+  },
+  {
+    version: '0.6.311', build: '3d4b31f6fd',
+    sha256: '6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57',
+    features: features29
+  },
+  {
+    version: '0.6.313', build: '9e78ef7b17',
+    sha256: 'ed54d3cde596c9e0a5de48061fb86935bd22705a10fcb1f356622d1901241d35',
+    features: features29
+  },
+  {
+    version: '0.6.313', build: '9e78ef7b17',
+    sha256: 'a96e0042545ac8c59bfdeeff892e53608acd6b16f5d583c1a91e30823ef021b5',
+    features: features29
+  },
+  {
+    version: '0.6.32', build: 'd26d21e3d6',
+    sha256: 'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5',
+    features: features29
   }
 ];
 
