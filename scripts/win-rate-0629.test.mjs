@@ -16,12 +16,18 @@ const party=(rank=0,bonus=null)=>[248,94,212,47,442,130].map(id=>({
 }));
 const config=(mode,target,extra={})=>({mode,target,team:party(),night:false,date:day,seed:630000,runs:100,...extra});
 
-test('Build, inherited moves, multi-hit power and opponent data match the 0.6.292 snapshot',()=>{
+test('Build, inherited moves, multi-hit power and opponent data match the 0.6.32 snapshot',()=>{
   for(const data of [targets,db,refs]){
-    assert.equal(data.version,'0.6.292');
-    assert.equal(data.build,'34d9d7d808');
+    assert.equal(data.version,'0.6.32');
+    assert.equal(data.build,'d26d21e3d6');
   }
-  assert.equal(Object.keys(db.stats).length,909);
+  assert.deepEqual([db.rageTeam,targets.raid.aura],[true,1]);
+  assert.equal(Object.keys(db.stats).length,910);
+  assert.equal(db.immunity.paralysis.length,55);
+  assert.deepEqual(db.immunity.paralysis.toSorted((a,b)=>a-b),Object.keys(db.stats).map(Number).filter(id=>db.stats[id].types.includes('electric')));
+  assert.deepEqual([targets.tower.above,targets.raid.size,targets.raid.lent,targets.raid.legends],[10,2,4,1]);
+  const pidgeot=targets.chapterRaids.find(row=>row.id===70181);
+  assert.deepEqual([pidgeot.hp,pidgeot.power],[7.4,.896]);
   assert.ok(db.stats[248].learn.some(([level,key])=>level===59&&key==='rock-blast'));
   assert.ok(Math.abs(db.moves['rock-blast'].power-77.5)<1e-10);
   assert.equal(targets.raid.bosses.length,667);
@@ -156,6 +162,8 @@ test('Local engine replay matches wins and every party member’s damage meter o
   skip:!existsSync(app)&&'requires the local game cache'
 },async t=>{
   const identity=verifyReferenceBuild(readFileSync(app),targets);
+  // Compare the actual 0.6.32 generation bytes with the local replay engine.
+  assert.equal(db.sha256,'a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5');
   assert.equal(identity.sha256,db.sha256);
   const {createEngine,setChapterRaidTrialProfile}=await import('../../sim/core/engine.mjs');
   const engine=await createEngine({autoUpdate:false});

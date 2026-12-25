@@ -105,8 +105,12 @@ test('Independent seeds, separate rules and reusable prefixes with cancellation 
 
 test('A live triple in Elite triggers extra work without reranking or bypassing admission',async()=>{
   const solver=createEliteSolver({workerFactory,events:null});
-  const r=await solver.start(request).result;
+  const events=[];
+  const r=await solver.start(request,e=>events.push(e)).result;
   assert.equal(r.status,'complete');
+  const ties=events.filter(e=>e.phase==='ties');
+  assert.equal(ties[0].done,0);
+  assert.equal(ties.at(-1).done,ties[0].total);
   assert.equal(r.tieImpact.n,100);
   assert.deepEqual(r.tieImpact.reference.order,r.plans[0].order);
   const fast=await solver.start({...request,budget:{tieSamples:0}}).result;
@@ -121,16 +125,24 @@ test('A live triple in Elite triggers extra work without reranking or bypassing 
   solver.dispose();
 });
 
-test('A Water Factory alternative alone can trigger a payout comparison',async()=>{
+test('A Water Factory alternative can trigger the comparison alone or alongside the leader',async()=>{
   const solver=createCandyBoxSolver({workerFactory,events:null});
   const stock=[289,462,103,74481,82,130].map(id=>({id,rank:5,level:100}));
   const x={box:pickBox({autoSwitch:false,mons:stock}),target:{type:'water',date:'2027-02-17'},context:{unlocked:true}};
-  const r=await solver.start(x).result;
-  assert.equal(r.status,'complete');
-  assert.equal(r.recommendation.selected.multiTieRuns,undefined);
-  assert.ok(r.finalists[1].selected.multiTieRuns>0);
-  assert.equal(r.tieImpact.metric,'rare');
-  assert.ok(r.tieImpact.equivalent>=100);
-  assert.deepEqual(r.tieImpact.reference.order,r.recommendation.order);
-  solver.dispose();
+  try{
+    for(const date of ['2027-02-17','2027-02-20']){
+      const r=await solver.start({...x,target:{...x.target,date}}).result;
+      assert.equal(r.status,'complete');
+      assert.ok(r.finalists[1].selected.multiTieRuns>0);
+      if(date==='2027-02-20'){
+        assert.equal(r.recommendation.selected.multiTieRuns,undefined);
+        assert.ok(r.tieImpact.equivalent>=100);
+      }else{
+        assert.ok(r.recommendation.selected.multiTieRuns>0);
+        assert.equal(r.tieImpact.equivalent,0);
+      }
+      assert.equal(r.tieImpact.metric,'rare');
+      assert.deepEqual(r.tieImpact.reference.order,r.recommendation.order);
+    }
+  }finally{solver.dispose();}
 });

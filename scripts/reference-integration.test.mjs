@@ -24,7 +24,8 @@ const hasPixiePlate = version !== '0.6.245';
 
 if (tradeMarket) test('共享市场候选与本次生成的图鉴、原版评分和形态一致', async () => {
   const { buildTradeMarket } = await import('./build-trade-market.mjs');
-  const market = JSON.parse(readFileSync(new URL('../shared/trade-market-data.json', import.meta.url), 'utf8'));
+  const { marketSnapshot } = await import('./reference-special.mjs');
+  const market = marketSnapshot(build);
   assert.deepEqual(buildTradeMarket(g), market);
   assert.equal(market.species.length, 769);
   for (const [id, , , baseId] of market.species) assert.ok(dex.has(id) && dex.has(baseId), String(id));
@@ -35,7 +36,7 @@ test('stone sources agree with both the dex and Mega.DROPS, independently of bas
   assert.equal(mega.build, engine.manifest.build);
   assert.equal(mega.gameVersion, g.CONFIG.VERSION);
   assert.equal(dex.size, g.POKEDEX.length);
-  assert.equal(dex.size, hasPixiePlate ? 909 : 908);
+  assert.equal(dex.size, build === 'd26d21e3d6' ? 910 : hasPixiePlate ? 909 : 908);
   assert.equal(total, dex.size);
   assert.deepEqual(new Set(dex.keys()), new Set(g.POKEDEX.map(p => p.id)));
   assert.equal(mega.forms.length, 50);
@@ -203,7 +204,8 @@ test('published learnsets preserve the engine level, move and original species f
     return;
   }
   assert.deepEqual(dexRules, { version, build, unownSpeciesIds: [...g.UNOWN.ids] });
-  const forms = entries.filter(p => p.num !== p.id);
+  const forms = entries.filter(p => p.num !== p.id && p.id !== 90125);
+  assert.equal(entries.some(p => p.id === 90125), build === 'd26d21e3d6');
   assert.equal(forms.length, 34);
   assert.equal(forms.reduce((n, p) => n + p.learnset.length, 0), 620);
   for (const { id, learnset } of entries) {

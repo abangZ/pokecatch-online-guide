@@ -1,13 +1,30 @@
-// Native 0.6.292. Expected drops conditional on a fully cleared floor.
+// The optional friendship bonus is applied at collection
+// to money, shards and each ordinary item, never to the full geode value.
 // Weights stay in draw order for the offline event parity harness.
 import targets from '../../data/win-targets.json' with {type:'json'};
+import rules from '../../data/win-rules.json' with {type:'json'};
 
-export const lootVersion='34d9d7d808';
+const verified=[
+  ['0.6.292','34d9d7d808','34dfb8a4eba87dd27d7867a9cc76f1f2ac8f91eb69828ced0bff134444d98919'],
+  ['0.6.31','3414d6b575','b82d7dc96753ce27c48ac7cf2aa835ca52eeb3adaf22f505b231b7c0f81ebb4a'],
+  ['0.6.311','3d4b31f6fd','6a18c941ea91839108b61f8265e666a5a07daf7dd65d783c345e4c0da5f42d57'],
+  ['0.6.313','9e78ef7b17','ed54d3cde596c9e0a5de48061fb86935bd22705a10fcb1f356622d1901241d35'],
+  ['0.6.32','d26d21e3d6','a209244c0ee7265284ae49e44d7bfd1a301a923fc2432ec23890ff89291ccbf5']
+];
+export const lootVersion=targets.build;
 export const bands=[1,25,50,75,100,150,200];
 export const shardUnits=[1,1,1,1,2,2,2],guardUnits=[1,1,1,1,2,3,3];
 export const prices=[108.1388,181.388,359.8,1000,5000];
 const bonus={1:1,25:1,50:1.05,75:1.1,100:1.15,150:1.3};
 const wall={1:45000,25:40000,50:35000,75:30000,100:25000,150:10000};
+const starts=Object.keys(wall).map(Number);
+export function supportsLoot(data,combat){
+  const ug=data.underground;
+  return verified.some(([version,build,sha])=>data.version===version&&data.build===build&&
+    combat.version===version&&combat.build===build&&combat.sha256===sha)&&
+    ug?.guard===10&&Array.isArray(ug.starts)&&ug.starts.length===starts.length&&
+    starts.every((f,i)=>ug.starts[i]===f);
+}
 const weights={
   money:[800,765,730,709.5,653,617,617],
   shards:[20,20,20,20,20,20,20],
@@ -34,6 +51,24 @@ const weights={
 export const band=f=>bands.findLastIndex(start=>start<=f);
 export const multiplier=start=>1.2*bonus[start];
 export const geodeValue=geodes=>geodes.reduce((v,n,i)=>v+n*prices[i],0);
+export const friendBonus=points=>points>=80 ? .15 : points>=40 ? .10 : points>=15 ? .06 : points>=1 ? .03 : 0;
+
+// Match collection order, including a draw for every integral quantity. The
+// caller supplies the pre-bonus validated drops and the settlement RNG.
+export function settleFriendLoot(raw,fb,draw){
+  if(!(fb>0&&fb<=.5))return {...raw};
+  const round=n=>{
+    const x=n*(1+fb);
+    return Math.floor(x)+Number(draw()<x%1);
+  };
+  return {...raw,money:round(raw.money),shards:round(raw.shards),
+    items:Object.fromEntries(Object.entries(raw.items).map(([k,n])=>[k,round(n)]))};
+}
+export function withFriendBonus(value,fb){
+  if(!fb)return value;
+  const shards=value.shards*(1+fb);
+  return {...value,shards,eq:shards+value.geodeEq};
+}
 export function poolFor(i,guard,profile){
   const pool=[];
   for(const [key,row] of Object.entries(weights)){
@@ -49,7 +84,7 @@ export function stepCost(start,alive){
 export const durationMs=(steps,extra)=>(Math.round(steps+extra)+1)*2800;
 
 export function lootModel(profile={}){
-  if(targets.build!==lootVersion)throw Error('LOOT_BUILD_MISMATCH');
+  if(!supportsLoot(targets,rules))throw Error('LOOT_BUILD_MISMATCH');
   // Profile defaults match the published guide. A plate still consumes a
   // draw when the collection is complete. No milestone or plate resale.
   function rates(i,guard){

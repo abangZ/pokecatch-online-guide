@@ -2,9 +2,10 @@
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {withBase} from 'vitepress';
 import {useBox} from '../utils/useBox';
-import {towerRoster} from '../utils/winStats.mjs';
+import {towerRoster,towerOrder} from '../utils/winStats.mjs';
 import { floorDates, floorLimit, towerFloor } from '../utils/winFloors.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
+import { caveNames as caves } from '../utils/undergroundThemes.mjs';
 import targets from '../../data/win-targets.json';
 import reference from '../../data/win-reference.json';
 import meta from '../../data/meta.json';
@@ -21,14 +22,14 @@ import boxRules from '../../data/box-rules.json';
 import {receiveTeam,guideSettings,setTaste,tasteChoice,tastePercent,setTastePercent,tasteText} from '../utils/teamSimulation.mjs';
 import {effectiveSwitch,partyIssue} from '../utils/boxTeam/party.mjs';
 import BlocReport from './BlocReport.vue';
-import CaptureTime from './CaptureTime.vue';
+import EliteBattleReport,{battleRate} from './EliteBattleReport.vue';
 import RouteReport from './RouteReport.vue';
 import ClimbReport from './ClimbReport.vue';
 
+import {canBeShiny} from '../utils/specialForms.mjs';
 import { available, battlePlan, challengeStage, challengeRosters, climbing, defaultMember, modeLimit, sameBuild, validMember } from '../utils/winModes.mjs';
 const { t, pokeName, regionName, typeName, isEn, localePath } = useLocale();
 const { trUgTheme } = useDomainI18n();
-const caves={flooded:'淹没洞窟',volcanic:'熔岩洞窟',crystal:'结晶洞窟',dark:'幽暗洞窟',ancient:'远古洞窟',galleries:'普通坑道'};
 const chooserOpen=ref(false),selected=ref(0),report=ref(null);
 const mode=ref('elite'),target=ref(150),stage=ref(0),tier=ref(0),night=ref(false),region=ref(''),filter=ref('');
 const incoming=shallowRef(null),receiveError=ref('');
@@ -45,7 +46,6 @@ const climbs=ref(Object.fromEntries(climbing.map(key=>[key,{forecast:true,start:
 const climb=computed(()=>climbs.value[mode.value]);
 const forecast=computed(()=>isFloor.value&&climb.value.forecast);
 const caveStart=ref(1);
-const captureSpeed=ref(1);
 const fromFloor=computed(()=>forecast.value?(mode.value==='underground'?caveStart.value:1):climb.value.start);
 const floorLabel=computed(()=>forecast.value
   ?t('从第 '+fromFloor.value+' 层出发','Start at floor '+fromFloor.value)
@@ -113,6 +113,9 @@ const startTypes=computed(()=>mode.value==='tower'&&date.value&&Number.isInteger
   ? towerFloor(fromFloor.value,date.value).theme.map(k=>typeName(k)).join(' / ') : '');
 const isRoster=computed(()=>['elite','mega','chapterRaid','bloc'].includes(mode.value));
 const inChallenge=computed(()=>Object.hasOwn(challengeRosters,mode.value));
+const sharedBattle=computed(()=>inChallenge.value||['chapterRaid','league','worldCatch'].includes(mode.value));
+// Other reports keep their own summary and cards around the same setup controls.
+const SetupOnly=(_, {slots})=>slots.setup();
 const stageLabels=computed(()=>[
   match.value?.roam?t('游走捕捉','Roaming capture'):t('普通捕捉','Normal capture'),
   ...['I','II','III','IV','V'].map(n=>t('精英 ','Elite ')+n),
@@ -233,7 +236,8 @@ const battleSettings=computed(()=>[
 const settings=computed(()=>timed.value?battleSettings.value:
   [...battleSettings.value,autoSwitch.value?t('自动换人开','Auto-switch on'):t('自动换人关','Auto-switch off')]);
 const roster=computed(()=>mode.value==='tower'?towerRoster(request.value.team,fromFloor.value):null);
-const ready=computed(()=>roster.value?.eligible.slice(0,maxTeam.value).map(({index})=>request.value.team[index])??request.value.team);
+const opening=computed(()=>roster.value?[...towerOrder(roster.value,fromFloor.value)]:null);
+const ready=computed(()=>opening.value?.slice(0,maxTeam.value).map(({index})=>request.value.team[index])??request.value.team);
 const performanceRows=computed(()=>{
   const indices=roster.value?roster.value.eligible.map(r=>r.index).filter(i=>result.value.ready[i])
     .sort((a,b)=>result.value.damage[b]-result.value.damage[a]).slice(0,12):request.value.team.map((_,i)=>i);
@@ -280,7 +284,9 @@ const configError=computed(()=>{
     if(mode.value==='candy'&&start===end&&start%targets.candy.reward===0)
       return t('该层只领奖，没有战斗。请在区间内包含至少一个战斗层。','This is a reward floor. Include at least one battle floor.');
   }
-  if(roster.value&&!roster.value.eligible.length)return t(`起始层需要 Lv.${roster.value.min}，当前没有符合条件的成员。`,`No eligible members. The first floor of this run requires Lv.${roster.value.min}.`);
+  if(roster.value&&!roster.value.eligible.length)return roster.value.uniqueExcluded===party.length
+    ?t('这些特殊个体都不能参加对战塔。请换用其他宝可梦。','None of these special Pokémon can enter the Tower. Choose other Pokémon.')
+    :t(`没有可上阵的成员。请检查地区、特殊个体和起始等级要求（Lv.${roster.value.min}）。`,`No eligible members. Check region, special forms and the starting level requirement (Lv.${roster.value.min}).`);
   if(mode.value==='worldboss' && (!Number.isInteger(targetDmg.value)||targetDmg.value<1||targetDmg.value>1e9))return t('请输入 1 到 10 亿之间的整数伤害。','Enter a damage target between 1 and 1 billion.');
   return '';
 });
@@ -306,7 +312,9 @@ function loadExample(){
 function add(id) {
   if (team.value.some(m=>m.id===id)) return;
   if (editing.value>=0) {
-    team.value[editing.value]={...team.value[editing.value],id,ban:[]};
+    const next={...team.value[editing.value],id,ban:[]};
+    if(!canBeShiny(id)){next.shiny=false;next.shinyBonus=0;}
+    team.value[editing.value]=next;
     chooseSlot(-1); return;
   }
   if (team.value.length>=maxTeam.value) return;
@@ -316,9 +324,11 @@ function add(id) {
 function move(i,by) { chooseSlot(-1);selected.value=i+by; team.value.splice(i+by,0,...team.value.splice(i,1)); }
 const depthMetric=computed(()=>forecast.value||mode.value==='bloc');
 const achieved=computed(()=>mode.value==='bloc'?result.value.avgStage:result.value?.depth?.mean);
+const resultScore=computed(()=>depthMetric.value?floorText(achieved.value):
+  sharedBattle.value?battleRate(result.value):pct(result.value.rate));
 function remember(party=ready.value) {
   baseline.value={key:situation.value,label:label.value,settings:settings.value,n:result.value.n,
-    score:depthMetric.value?floorText(achieved.value):pct(result.value.rate),
+    score:resultScore.value,
     rate:result.value.rate,depth:achieved.value,damage:result.value.avgDamage,
     team:party.map(statLabel),pool:roster.value?.eligible.length};
 }
@@ -381,7 +391,6 @@ const rateTitle=computed(()=>mode.value==='worldboss'?t('达标率','Goal rate')
 const scoreTitle=computed(()=>mode.value==='bloc'?t('平均突破','Mean advances'):forecast.value?t('平均通过至','Average clear'):rateTitle.value);
 const failures=computed(()=>Object.entries(result.value?.failures||{}).sort((a,b)=>b[1]-a[1]).slice(0,5));
 const count=n=>Math.round(n).toLocaleString('en-US');
-const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(4))+'%';
 </script>
 
 <template>
@@ -447,7 +456,7 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
             <small v-if="mode==='league'" class="hint">{{ t('各战末位对手','Last opponent in each battle') }}</small>
             <div v-if="opponents.length && !isRoster && !timed && mode!=='worldCatch' && mode!=='duel'" class="opponents"><div v-for="([id,lv],i) in opponents" :key="i" class="foe"><PokedexSprite :mon-id="id" alt=""/><div><b>{{ pokeName(id) }}</b><small>Lv.{{ lv }} · {{ (isEn ? index[id].types : index[id].typesZh).join(' / ') }}</small></div></div></div>
             <div v-if="mode==='duel'">
-              <div class="enemy-row" v-for="(m,i) in enemies" :key="i"><PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><label>Lv.<input v-model.number="m.level" type="number" min="1" max="100"/></label><select v-model="m.rank" :aria-label="t('对手进阶','Enemy rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select><label><input type="checkbox" v-model="m.shiny"/>{{ t('异色','Shiny') }}</label><label v-if="m.shiny">{{ t('异色加成','Shiny bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('对手异色加成',' opponent shiny bonus')"/>%</label><button @click="enemies.splice(i,1)">{{ t('移除','Remove') }}</button></div>
+              <div class="enemy-row" v-for="(m,i) in enemies" :key="i"><PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><label>Lv.<input v-model.number="m.level" type="number" min="1" max="100"/></label><select v-model="m.rank" :aria-label="t('对手进阶','Enemy rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select><label v-if="canBeShiny(m.id)"><input type="checkbox" v-model="m.shiny"/>{{ t('异色','Shiny') }}</label><label v-if="m.shiny">{{ t('异色加成','Shiny bonus') }} +<input type="number" min="0" :max="targets.dexMax" :step="targets.dexMax/targets.dexSteps" v-model.number="m.shinyBonus" :aria-label="pokeName(m.id)+t('对手异色加成',' opponent shiny bonus')"/>%</label><button @click="enemies.splice(i,1)">{{ t('移除','Remove') }}</button></div>
               <SimSearch v-if="enemies.length<6" v-model="enemyQuery" opponent @choose="id=>{enemies.push(member(id));enemyQuery=''}"/>
             </div>
             <small v-if="isFloor" class="hint">{{ climbHint }}</small>
@@ -475,19 +484,21 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
                 <span>{{ t('可上阵 '+count(roster.eligible.length)+' 只',count(roster.eligible.length)+' eligible') }}</span>
                 <span>{{ autoSwitch?t('自动换人开','Auto-switch on'):t('自动换人关','Auto-switch off') }}</span>
               </div>
+              <small class="hint">{{ t(`开局优先 Lv.${roster.min}–${roster.max}，更高等级仅补空位。每层重新选队。`,`Opening priority · Lv.${roster.min}–${roster.max}. Higher levels fill gaps. The lineup is refreshed each floor.`) }}</small>
               <div v-if="boxMode" class="party-deck">
                 <div v-for="(m,i) in ready" :key="m.id" class="unit" :style="tint(m.id)" :class="{shiny:m.shiny}">
                   <span class="position">{{ i+1 }}</span><span class="rank">{{ m.shiny?'★ ':'' }}R{{ m.rank }}</span>
                   <PokedexSprite :mon-id="m.id" alt=""/><b>{{ pokeName(m.id) }}</b><small>Lv.{{ m.level }}{{ m.shiny?' · +'+m.shinyBonus+'%':'' }}</small>
                 </div>
               </div>
-              <small v-if="roster.duplicates||roster.low||roster.excluded" class="hint">
-                {{ [roster.duplicates&&t('同组只保留最强，合并 '+count(roster.duplicates)+' 只',count(roster.duplicates)+' duplicates removed, strongest kept'),
+              <small v-if="roster.duplicates||roster.low||roster.excluded||roster.uniqueExcluded" class="hint">
+                {{ [roster.uniqueExcluded&&t(count(roster.uniqueExcluded)+' 只特殊个体不能参加对战塔',count(roster.uniqueExcluded)+' special Pokémon cannot enter the Tower'),
+                  roster.duplicates&&t('同组只保留最强，合并 '+count(roster.duplicates)+' 只',count(roster.duplicates)+' duplicates removed, strongest kept'),
                   roster.low&&t('低于 Lv.'+roster.min+' 的有 '+count(roster.low)+' 只',count(roster.low)+' below Lv.'+roster.min),
-                  roster.excluded&&t('寄养或异地 '+count(roster.excluded)+' 只',count(roster.excluded)+' in Day Care or away')].filter(Boolean).join(' · ') }}
+                  roster.excluded&&t('未合流地区 '+count(roster.excluded)+' 只',count(roster.excluded)+' in an unmerged region')].filter(Boolean).join(' · ') }}
               </small>
-              <details v-if="roster.eligible.length>maxTeam"><summary>{{ t('查看后备顺序','Reserve order') }}</summary>
-                <small>{{ roster.eligible.slice(maxTeam).map(row=>pokeName(request.team[row.index].id)).join(' › ') }}</small>
+              <details v-if="roster.eligible.length>maxTeam"><summary>{{ t('查看开局后备顺序','Opening reserves') }}</summary>
+                <small>{{ opening.slice(maxTeam).map(row=>pokeName(request.team[row.index].id)).join(' › ') }}</small>
               </details>
             </template>
           </section>
@@ -523,7 +534,8 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
               <button class="identity" :aria-label="t('替换','Replace ')+pokeName(m.id)" :aria-pressed="editing===i" @click="chooseSlot(editing===i ? -1 : i)"><b>{{ pokeName(m.id) }}</b><span>{{ t('替换','Swap') }} ⇄</span></button>
               <label>Lv.<input v-model.number="m.level" type="number" min="1" max="100" inputmode="numeric" :aria-label="pokeName(m.id)+t('等级',' level')" /></label>
               <select v-model="m.rank" :aria-label="pokeName(m.id)+t('进阶',' rank')"><option v-for="r in 6" :key="r" :value="r-1">R{{ r-1 }}</option></select>
-              <label><input v-model="m.shiny" type="checkbox" />{{ t('异色','Shiny') }}</label>
+              <label v-if="canBeShiny(m.id)"><input v-model="m.shiny" type="checkbox" />{{ t('异色','Shiny') }}</label>
+              <span v-else>{{ t('仅普通色','Regular color only') }}</span>
               <select v-if="mode!=='worldboss'" :value="tasteChoice(m)" :aria-label="pokeName(m.id)+t('口味',' taste')" @change="setTaste(m,$event.target.value)">
                 <option v-if="tasteChoice(m)==='points'" value="points">{{ t('带入口味','Imported taste') }}</option>
                 <option value="">{{ t('无口味','No taste') }}</option><option v-for="[k,v] in stats" :key="k" :value="k">{{ v }} ↑</option></select>
@@ -562,7 +574,7 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
             <summary>{{ t('模拟规则与限制','Rules and limitations') }} · v{{ targets.version }}</summary>
             <p>{{ hint }}</p>
             <p v-if="team.some(m=>tasteChoice(m)==='points')">{{ t('带入的口味加成最多显示两位小数，未修改的属性按原始精度计算。改选单项属性会替换带入的口味。','Imported taste bonuses show up to two decimal places. Unedited stats keep their full precision. Selecting a single stat replaces the imported taste.') }}</p>
-            <p v-if="roster">{{ t('按六项能力总和排序，每组取最强个体。每层检查等级，前 6 只备战，倒下后立即补位。','Rank by total stats and keep the strongest per group. Each floor checks levels. The first six rotate in reserves after a KO.') }}</p>
+            <p v-if="roster">{{ t('同组保留六项能力总和最高的个体。每层和倒下后重选 6 只，优先按能力从高到低选取基准等级上下 10 级以内的成员。人数不足时，超过上限的成员按等级从低到高补位，同级先选能力总和较低的。','Keep the strongest member of each group by total stats. Each floor and after a knockout, pick up to six within 10 levels of the base level, strongest first. Fill empty slots with higher-level reserves, lowest level first, then lower total stats first.') }}</p>
             <p v-if="!useCollection&&mode!=='worldboss'">{{ t('每只异色宝可梦单独填写游戏显示的加成，范围 0% 至 20%，每档 2%。取消勾选后不计加成。','Enter each shiny Pokémon’s displayed bonus, from 0% to 20% in 2% steps. Unchecking Shiny disables it.') }}</p>
             <p v-if="useCollection">{{ t('按新一轮爬塔计算，自动换人设置、异色加成、口味和禁用招式来自本机 Box。特殊形态与异常状态可能有偏差。','A new climb uses the switch setting, shiny bonuses, tastes and disabled moves from My Box. Special forms and status effects may differ in game.') }}</p>
             <p v-else>{{ t('使用相同的队伍、设置和种子可复现结果。不计树果增益。路线、特殊形态和异常状态可能与实际战斗有差异。','Use the same team, settings and seed to repeat a run. Berry buffs are excluded. Routes, special forms and status effects may differ in game.') }}</p>
@@ -588,12 +600,7 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
         <div class="settings">
           <span v-for="item in settings" :key="item">{{ item }}</span>
         </div>
-        <div v-if="incoming&&!originalResult&&delta!==null" class="comparison">
-          <span>{{ t('原方案 → 调整后','Original → Edited') }} · {{ scoreTitle }}</span>
-          <b>{{ baseline.score }} → {{ depthMetric?floorText(achieved):pct(result.rate) }} ({{ changeText }})</b>
-          <span>{{ damageChange }}</span>
-        </div>
-        <div v-if="!result.depth&&!result.route&&!result.bloc" class="numbers">
+        <div v-if="!sharedBattle&&!result.depth&&!result.route&&!result.bloc" class="numbers">
           <div class="dial" :style="{'--value':width(result.rate)}"><small>{{ rateTitle }}</small><strong>{{ pct(result.rate) }}</strong></div>
           <div>
             <small>{{ isFloor?t('通关 / 战败','Clears / losses'):mode==='worldboss'?t('达标 / 未达标','Met / missed'):t('胜 / 负','Wins / losses') }}</small>
@@ -603,38 +610,43 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
           <div><small>{{ t('场均伤害','Avg. damage') }}</small><b>{{ count(result.avgDamage) }}</b></div>
           <div><small>{{ timed?t('平均用时','Avg. time'):t('平均回合','Avg. rounds') }}</small><b>{{ result.avgTurns.toFixed(1) }}{{ timed?t(' 秒',' s'):'' }}</b></div>
         </div>
-        <div v-if="result.catchRate" class="capture">
-          <div><small>{{ t('单次挑战捕捉率','Catch per attempt') }}</small><strong>{{ capturePercent(result.catchChance) }}</strong></div>
-          <div><small>{{ t('胜后捕捉率','Catch on win') }}</small><b>{{ capturePercent(result.catchRate) }}</b></div>
-          <div><small>{{ t('100 次至少捕捉 1 次','At least one in 100') }}</small><b>{{ capturePercent(result.catchIn100) }}</b></div>
-          <div><small>{{ t('平均所需挑战次数','Expected attempts') }}</small><b>{{ result.attempts ? result.attempts.toFixed(1) : t('样本无胜场','No wins') }}</b></div>
-        </div>
-        <CaptureTime v-if="result.catchRate" v-model:speed="captureSpeed" :condition="request" :stats="result" />
         <BlocReport v-if="result.bloc" :result="result" :pct="pct"/>
-        <RouteReport v-if="result.route" :mode="mode" :result="result" :pct="pct"/>
+        <RouteReport v-if="result.route&&!sharedBattle" :mode="mode" :result="result" :pct="pct"/>
         <ClimbReport v-if="result.depth" :mode="mode" :result="result" :from-floor="fromFloor" :pct="pct"/>
-        <div v-if="baseline&&!incoming" class="comparison">
-          <b v-if="delta!==null">{{ result.bloc?t('平均突破阶段变化','Change in average advances'):forecast?t('平均通过楼层变化','Change in avg. floor cleared'):t('相对对照队伍','Compared with baseline') }} {{ changeText }}</b>
-          <span v-else>{{ t('设置不同，恢复以下条件后再比较。','Restore these settings to compare teams.') }}</span>
-          <small v-if="delta===null">{{ baseline.label }} · {{ count(baseline.n) }} {{ t('场','trials') }} · {{ baseline.settings.join(' · ') }}</small>
-          <small>{{ baseline.score }} · {{ baseline.pool?t('可上阵 '+baseline.pool+' 只 · ',baseline.pool+' eligible · '):'' }}{{ baseline.team.join(' / ') }}</small>
-          <b v-if="delta!==null">{{ damageChange }}</b>
-          <button @click="baseline=null">{{ t('清除对照','Clear baseline') }}</button>
-        </div>
-        <details class="used">
-          <summary>{{ roster?t('核对开局队伍与后备','Check lineup and reserves'):t('核对出战配置','Check battle setup') }}</summary>
-          <div class="lineup">
-            <div v-for="(m,i) in ready" :key="i">
-              {{ statLabel(m) }}
-              <BoxMoveSettings v-if="m.ban?.length" :ban="m.ban"/>
+        <component :is="sharedBattle?EliteBattleReport:SetupOnly" :condition="request" :stats="result" :team="ready">
+          <template #setup>
+            <div v-if="incoming&&!originalResult&&delta!==null" class="comparison">
+              <span>{{ t('原方案 → 调整后','Original → Edited') }} · {{ scoreTitle }}</span>
+              <b>{{ baseline.score }} → {{ resultScore }} ({{ changeText }})</b>
+              <span>{{ damageChange }}</span>
             </div>
-          </div>
-          <p v-if="roster&&roster.eligible.length>maxTeam">{{ t('后备顺序','Reserve order') }} · {{ roster.eligible.slice(maxTeam).map(row=>statLabel(request.team[row.index])).join(' › ') }}</p>
-          <p v-if="mode==='duel'">{{ t('对手','Opponents') }} · {{ enemies.map(statLabel).join(' / ') }}</p>
-          <p v-if="result.catchRate">{{ t('单次捕捉率按击败率乘以胜后捕捉率估算，假设各次独立、无保底。','Catch per attempt uses the win rate times the catch chance on a win. Assumes independent attempts with no pity guarantee.') }}</p>
-          <p v-if="referenceMatch">{{ t(`同配置的本地引擎对照共 ${referenceMatch.runs} 场，${referenceMatch.wins} 胜，平均 ${referenceMatch.turns} 回合。`,`Local engine reference with the same setup won ${referenceMatch.wins} of ${referenceMatch.runs} battles in ${referenceMatch.turns} rounds on average.`) }}</p>
-        </details>
-        <component :is="result.depth||result.route||result.bloc?'details':'div'">
+            <div v-if="baseline&&!incoming" class="comparison">
+              <b v-if="delta!==null">{{ result.bloc?t('平均突破阶段变化','Change in average advances'):forecast?t('平均通过楼层变化','Change in avg. floor cleared'):t('相对对照队伍','Compared with baseline') }} {{ changeText }}</b>
+              <span v-else>{{ t('设置不同，恢复以下条件后再比较。','Restore these settings to compare teams.') }}</span>
+              <small v-if="delta===null">{{ baseline.label }} · {{ count(baseline.n) }} {{ t('场','trials') }} · {{ baseline.settings.join(' · ') }}</small>
+              <small>{{ baseline.score }} · {{ baseline.pool?t('可上阵 '+baseline.pool+' 只 · ',baseline.pool+' eligible · '):'' }}{{ baseline.team.join(' / ') }}</small>
+              <b v-if="delta!==null">{{ damageChange }}</b>
+              <button @click="baseline=null">{{ t('清除对照','Clear baseline') }}</button>
+            </div>
+            <details class="used">
+              <summary>{{ roster?t('核对开局队伍与后备','Check lineup and reserves'):t('核对出战配置','Check battle setup') }}</summary>
+              <div class="lineup">
+                <div v-for="(m,i) in ready" :key="i">
+                  {{ statLabel(m) }}
+                  <BoxMoveSettings v-if="m.ban?.length" :ban="m.ban"/>
+                </div>
+              </div>
+              <p v-if="roster&&roster.eligible.length>maxTeam">{{ t('开局后备顺序','Opening reserves') }} · {{ opening.slice(maxTeam).map(row=>statLabel(request.team[row.index])).join(' › ') }}</p>
+              <p v-if="mode==='duel'">{{ t('对手','Opponents') }} · {{ enemies.map(statLabel).join(' / ') }}</p>
+              <p v-if="result.catchRate">{{ request.masterBall
+                ? t('基础捕捉率不含大师球。期望次数和时间按每次获胜后使用大师球计算。','The base rate excludes Master Balls. Attempts and time assume a Master Ball on a win.')
+                : t('基础捕捉率为无加成时胜后投球的成功率。期望次数按每次挑战独立、无保底估算。','The base rate is the chance of catching after a win without bonuses. Attempts assume independent runs with no pity guarantee.') }}</p>
+              <p v-if="referenceMatch">{{ t(`同配置的本地引擎对照共 ${referenceMatch.runs} 场，${referenceMatch.wins} 胜，平均 ${referenceMatch.turns} 回合。`,`Local engine reference with the same setup won ${referenceMatch.wins} of ${referenceMatch.runs} battles in ${referenceMatch.turns} rounds on average.`) }}</p>
+            </details>
+          </template>
+        </component>
+        <RouteReport v-if="result.route&&sharedBattle" class="league-route" :mode="mode" :result="result" :pct="pct"/>
+        <component v-if="!sharedBattle" :is="result.depth||result.route||result.bloc?'details':'div'">
           <summary v-if="result.depth||result.route||result.bloc">{{ t('队员表现与伤害统计','Party performance and damage') }}</summary>
           <div class="metrics">
             <b v-if="result.depth||result.route">{{ t('场均伤害','Avg. damage') }} {{ count(result.avgDamage) }}</b>
@@ -643,7 +655,6 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
             <span v-if="isFloor && (!forecast || fromFloor>1)">{{ t('平均通过层数','Avg. floors cleared per run') }} {{ result.avgStage.toFixed(2) }}</span>
             <span v-if="result.route">{{ t('场均击败数','Avg. knockouts') }} {{ result.avgCleared.toFixed(1) }}</span>
           </div>
-          <small v-if="roster&&!result.depth">{{ t(`共战胜 ${count(result.stage-result.exits)} 场，僵局退出 ${count(result.exits)} 次。退出仍通过该层。`,`Total battles won ${count(result.stage-result.exits)} · stalemate exits ${count(result.exits)}. Exits still clear the floor.`) }}</small>
           <small v-if="roster">{{ t('显示进入过备战队列、累计伤害最高的前 12 只。入队率按全部挑战计算。','Top 12 by total damage among members that joined the six. Entry rate uses all runs.') }}</small>
           <div class="performance">
             <article v-for="{m,i} in performanceRows" :key="i" :style="tint(m.id)">
@@ -658,7 +669,7 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
               <small v-else-if="mode!=='worldboss'">{{ t('存活率','Survival') }} <b>{{ pct(result.alive[i]/result.n) }}</b></small>
             </article>
           </div>
-          <div v-if="!result.bloc && !result.route && failures.length && mode!=='worldboss'" class="stops"><b>{{ isFloor?t('未通过的楼层','Failed floors'):t('战败时的对手','Losses by opponent') }}</b><span v-for="[key,n] in failures" :key="key">{{ key.startsWith('#') ? key : pokeName(Number(key)) }} · {{ n }} {{ t('场','losses') }}</span></div>
+          <div v-if="isFloor&&failures.length" class="stops"><b>{{ t('未通过的楼层','Failed floors') }}</b><span v-for="[key,n] in failures" :key="key">{{ key }} · {{ n }} {{ t('场','losses') }}</span></div>
         </component>
       </template>
     </section>
@@ -783,12 +794,11 @@ const capturePercent=v=>v===0?'0%':v<0.000001?'<0.0001%':Number((v*100).toFixed(
 .sim .bonuses input[type=number] {width:73px}
 .sim .bonuses label {gap:4px}
 .sim .metrics {margin:10px 0;gap:6px 18px}
-.sim .capture {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px 16px;background:var(--pc-surface);margin:12px 0;border-radius:12px;border:1px solid var(--pc-border)}
-.sim .capture>div {display:flex;flex-direction:column;justify-content:space-between;gap:4px}
-.sim .capture b {font-size:16px}
-.sim .capture strong {color:var(--accent)}
+.sim .league-route {margin-top:16px}
+/* The shared dial already shows the League clear rate and counts. */
+.sim .league-route :deep(.overview>div:first-child) {display:none}
+.sim .league-route :deep(.overview) {grid-template-columns:repeat(2,minmax(0,1fr))}
 @container (max-width:590px) {
-  .sim .capture {grid-template-columns:repeat(2,1fr);padding:10px}
   .sim .bonuses {gap:8px}
   .sim .bonuses label {white-space:normal}
 }

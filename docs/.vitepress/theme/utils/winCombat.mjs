@@ -1,5 +1,5 @@
 import db from '../../data/win-rules.json' with {type:'json'};
-import {statsOf,towerMinimum} from './winStats.mjs';
+import {statsOf,towerOrder} from './winStats.mjs';
 
 const moves=Object.fromEntries(Object.entries(db.moves).map(([key,m])=>[key,{...m,key}]));
 const fallback={...moves.struggle,typeless:true};
@@ -38,7 +38,7 @@ function choices(a,b,weather,night,tower){
     const physical=move.cat==='phys';
     const slope=base*(physical?a.stats.atk/b.stats.def:a.stats.spa/b.stats.spd);
     const score=(slope*move.power+2)*boost*move.accuracy;
-    damage.push({move,eff,stab,slope,physical,score,towerBoost:tower?boost:undefined,mult:boost*db.levelGap**(a.level-b.level)});
+    damage.push({move,eff,stab,slope,physical,score,boost,mult:boost*db.levelGap**(a.level-b.level)});
   }
   const main=damage.reduce((a,b)=>b.score>a.score?b:a);
   // At large level gaps even the best incoming attack can round down to zero.
@@ -56,16 +56,23 @@ function prepareGroup(group,model,offset,matchups){
   group.power=(gym?db.gymDamage:db.enemyDamage[group.kind])*power;
   group.offset=offset;
   group.monsters=group.team.map((m,i)=>{
-    const key=matchups&&[m.id,m.level,m.rank,m.statMult].join('/');
+    // Underground's common case has no extra floor multiplier. Pack the
+    // six ranks, level and six-digit ID exactly, retaining the full string
+    // key for guards and all scaled opponents.
+    const key=matchups&&(model.undergroundBatch&&m.statMult===1
+      ?(m.level*6+m.rank)*1000000+m.id:[m.id,m.level,m.rank,m.statMult].join('/'));
     const cached=matchups?.get(key);
-    if(cached)return {...cached,index:offset+i};
+    if(cached)return model.undergroundBatch&&cached.index===offset+i?cached:{...cached,index:offset+i};
     const scale=boss?(1+db.perAlly*(db.size-1))*m.hpPower:multiplier;
     const mon=unit(m,0,zone?1:db.hpBoost,scale,true);
     mon.index=offset+i;
-    mon.boss=boss;
+    // A legacy event has six static slots but no rageMax or boss status rules.
+    mon.boss=boss&&model.mode!=='event';
     mon.elite=tier;
     const matchup=a=>{
       const out=choices(a,mon,weather,q.night,model.tower),incoming=choices(mon,a,weather,q.night,model.tower);
+      // These trainer fights never use the boss counter or burst tables.
+      if(model.undergroundBatch)return {out,incoming,value:Math.log2(incoming.turns/out.turns)};
       const pool=incoming.damage.filter(x=>!x.move.typeless);
       const stab=pool.filter((x,i)=>x.stab&&pool.findIndex(v=>v.move.key===x.move.key)===i).sort((a,b)=>a.move.power-b.move.power);
       const other=pool.filter(x=>x!==incoming.main).sort((a,b)=>Number(a.stab)-Number(b.stab)||a.move.power-b.move.power);
@@ -105,11 +112,32 @@ export function prepareGroups(model,matchups){
   return {foes,pairs:foes.map(m=>m.options)};
 }
 
+// One formation per physical slot. Larger caves can exceed 8K distinct
+// opponents. At the cap, evaluate new pairs normally without retaining them.
+class FormationTable extends Map {
+  set(key,mon){
+    if(this.size<12288)super.set(key,mon);
+    return this;
+  }
+}
+// The key includes the ordered, fully resolved team, effective settings and
+// rules. Seeds change routes, never the static move options of a given pair.
+export function undergroundMatchups(){
+  let key,table;
+  return model=>{
+    const {seed,runs,perSeed,...condition}=model.condition;
+    const next=JSON.stringify([db.version,db.build,model.weather,model.weatherDamage,condition]);
+    if(next!==key){key=next;table=new FormationTable();}
+    return table;
+  };
+}
+
 // Draw only the floors that are reached. Fixed weekly/daily encounters can
 // reuse the same prepared groups, but underground routes change on every run.
-export function climbGroups(model){
+export function climbGroups(model,formation){
   const random=model.mode==='underground';
-  const matchups=random?new Map():undefined;
+  if(random&&formation)model.undergroundBatch=true;
+  const matchups=random?(formation?.(model)??new Map()):undefined;
   const fixed=random?null:[...model.floors(0)];
   return function* (trial){
     let offset=0;
@@ -186,13 +214,15 @@ function mod(physical,a,b){
   const down=physical?b.status==='sleep':b.status==='freeze';
   return (up?0.75:1)/(down?0.75:1);
 }
+// Adventure.jt applies status multipliers to stats, before adding the flat 2.
+function moveScore(x,a,b){
+  return (x.slope*x.move.power*mod(x.physical,a,b)+2)*x.boost*x.move.accuracy;
+}
 function best(opts,a,b){
   if(!a.status&&!b.status)return opts.main;
   let score=0,selected=opts.main;
   for(const x of opts.damage){
-    const modifier=mod(x.physical,a,b);
-    const s=x.towerBoost===undefined?x.score*modifier:
-      (x.slope*x.move.power*modifier+2)*x.towerBoost*x.move.accuracy;
+    const s=moveScore(x,a,b);
     if(s>score){score=s;selected=x;}
   }
   return selected;
@@ -209,7 +239,7 @@ function finisher(opts,a,v,scale){
   }
   return selected;
 }
-function hit(a,v,opts,scale,rand,forced,review,onStatus){
+function hit(a,v,opts,scale,rand,forced,review,onStatus,spread=false){
   let attack=forced??finisher(opts,a,v,scale);
   if(!attack){
     attack=best(opts,a,v);
@@ -223,11 +253,12 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus){
     }
   }
   const {move,slope,mult,physical}=attack;
-  if(!a.miss&&rand()>move.accuracy){
+  if((spread||!a.miss)&&rand()>move.accuracy){
     if(review&&!a.mon.enemy)review.misses++;
-    a.miss=true;return 0;
+    if(!spread)a.miss=true;
+    return 0;
   }
-  a.miss=false;
+  if(!spread)a.miss=false;
   const hits=move.hits;
   let count=Array.isArray(hits)?hits.length:hits||1;
   if(hits==='2-5'){
@@ -253,7 +284,7 @@ function hit(a,v,opts,scale,rand,forced,review,onStatus){
   // The in-game damage meter credits the full last hit, including overkill.
   a.damage+=amount;
   v.hp-=amount;
-  if(!forced&&v.hp>0){
+  if((!forced||spread)&&v.hp>0){
     if(v.status==='freeze'&&move.type==='fire')unlock(v);
     const effect=move.effect==='tri'?['burn','paralysis','freeze'][Math.floor(rand()*3)]:move.effect;
     if(effect&&rand()<move.chance*statusChance(v,effect)&&available(v,effect))inflict(v,effect,a,rand);
@@ -304,6 +335,18 @@ export function turnQueue(field,front,rand,trial){
   return queue;
 }
 function selectTeam(side,enemies,slots,current,model){
+  // Underground always brings one fighter against one opponent. The
+  // dispatch shuffles side before each encounter. Keep that order on ties.
+  if(model.undergroundBatch){
+    const options=enemies[0].mon.options;
+    let best,score=-Infinity;
+    for(const member of side){
+      if(!alive(member))continue;
+      const value=options[member.index].value;
+      if(value>score){best=member;score=value;}
+    }
+    return best?[best]:[];
+  }
   const {tower}=model;
   if(tower){
     for(const m of side){
@@ -349,7 +392,7 @@ function groupMove(foe,field){
     const options=foe.mon.options[a.index].incoming;
     for(const x of options.damage){
       if(x.move.typeless)continue;
-      const amount=x.score*mod(x.physical,foe,a);
+      const amount=moveScore(x,foe,a);
       scores.set(x.move.key,(scores.get(x.move.key)??0)+amount);
     }
   }
@@ -359,9 +402,28 @@ function groupMove(foe,field){
   }
   return choice;
 }
+// Legacy static events use Adventure.xr, not a rage burst. One group
+// choice splits the attack over live targets with independent accuracy rolls.
+function eventAttack(foe,field,power,rand,review){
+  const options=foe.mon.options;
+  const effect=options[field[0].index].incoming.effects.some(m=>available(field[0],m.effect));
+  if(effect&&rand()<db.statusChance)return;
+  const key=groupMove(foe,field);
+  if(!key)return;
+  let dealt=0;
+  for(const v of field){
+    const opts=options[v.index].incoming,x=opts.damage.find(x=>x.move.key===key);
+    if(x)dealt+=hit(foe,v,opts,power/field.length,rand,x,review,undefined,true);
+    else rand(); // the accuracy check precedes immunity
+  }
+  return dealt;
+}
 function retaliate(foe,field,group,model,rand){
   if(foe.status==='freeze'||foe.status==='sleep'||foe.status==='paralysis'&&rand()<db.bossStatus.PARA_BLOCK)return;
-  const burst=++foe.rage>=db.rage;
+  // brought is fixed on entry, even after a knockout. Status skips cost no rage.
+  const brought=Math.min(db.size,model.allies.length);
+  foe.rage+=db.rageTeam?db.size/brought:1;
+  const burst=foe.rage>=db.rage-1e-9;
   if(burst)foe.rage=0;
   const raw=group.power/(db.enemyDamage[group.kind]??1);
   const victims=burst?field:[pick(field,rand)];
@@ -375,36 +437,38 @@ function retaliate(foe,field,group,model,rand){
     else foe.miss=false;
   }
 }
-// The game refreshes the eligible six during battle. Both the KO list and
-// the minimum level are monotonic, so a reserve needs to be scanned only once.
+// The same array is used by battle() through each knockout and refill.
 function rotation(model,side){
-  let cursor=0;
   const ready=[];
-  const {eligible}=model.tower;
   return floor=>{
-    const min=towerMinimum(floor);
-    for(let i=ready.length-1;i>=0;i--){
-      if(!alive(ready[i])||ready[i].mon.level<min)ready.splice(i,1);
-    }
-    while(ready.length<db.size&&cursor<eligible.length){
-      const {index,forms}=eligible[cursor++];
+    ready.length=0;
+    for(const {index,forms} of towerOrder(model.tower,floor)){
       const m=side[index];
-      if(m.mon.level<min)continue;
+      if(!alive(m))continue;
       m.forms=forms;
       m.ready=true;
       ready.push(m);
+      if(ready.length===db.size)break;
     }
     return ready;
   };
 }
-// Ordinary chapters use the full party. CandyRun.team() omits fainted members.
-// A trainer exit in these expeditions advances the node without a knockout.
+// Tower.team() and CandyRun.team() return the surviving line-up. The game
+// scales its maximum HP up to six slots before the strict comparison.
 export function boundaryResult(mode,tier,side,enemies){
-  const ratio=team=>team.reduce((s,a)=>s+Math.max(0,a.hp),0)/team.reduce((s,a)=>s+a.mon.max,0);
-  if(!tier&&ratio(mode==='candy'?side.filter(alive):side)>ratio(enemies))return 'victory';
-  return mode==='candy'||mode==='underground'||mode==='tower'?'fled':'defeat';
+  const climb=mode==='tower'||mode==='candy';
+  const ratio=(team,size=team.length)=>{
+    const max=team.reduce((s,a)=>s+a.mon.max,0);
+    const hp=team.reduce((s,a)=>s+Math.max(0,a.hp),0);
+    return hp/(max*Math.max(size,team.length)/Math.max(1,team.length)||1);
+  };
+  if(!tier&&ratio(climb?side.filter(alive):side,climb?db.size:0)>ratio(enemies))return 'victory';
+  // Only an Underground escape advances the simulated route. A normal
+  // wild escape remains a failed attempt with no catch roll.
+  return mode==='underground'?'fled':'defeat';
 }
 function battle(group,model,side,rand,review,rotate){
+  const single=model.undergroundBatch;
   const enemies=group.monsters.map(fresh);
   const max=group.kind==='static'||model.boss?db.size:group.slots??(
     group.kind==='trainer'&&enemies.length>=3&&db.triple.REGIONS.includes(group.region)&&rand()<db.triple.CHANCE?3:
@@ -429,7 +493,12 @@ function battle(group,model,side,rand,review,rotate){
     }
     if(turns)calm++;
     turns++;
-    const queue=turnQueue(field,front,rand,model.turnTrial);
+    // Exactly one opponent, with the same tie draw as linear insertion.
+    let queue;
+    if(single){
+      const a=field[0],b=front[0],diff=speed(a)-speed(b);
+      queue=diff<0||diff===0&&rand()<0.5?[b,a]:[a,b];
+    }else queue=turnQueue(field,front,rand,model.turnTrial);
     for(const a of queue){
       if(!field.length||!front.length)break;
       if(!a||!alive(a)||!(a.mon.enemy?front:field).includes(a))continue;
@@ -445,10 +514,16 @@ function battle(group,model,side,rand,review,rotate){
       let dealt=0;
       if(!skipped){
         if(a.mon.enemy){
-          const v=pick(field,rand);
-          dealt=hit(a,v,a.mon.options[v.index].incoming,group.power,rand,undefined,review,onStatus);
+          const spread=model.mode==='event'&&field.length>1?eventAttack(a,field,group.power,rand,review):undefined;
+          if(spread!==undefined)dealt=spread;
+          else{
+            const v=pick(field,rand);
+            dealt=hit(a,v,a.mon.options[v.index].incoming,group.power,rand,undefined,review,onStatus);
+          }
         }else{
-          const v=target(a,front,rand);
+          // Target scoring consumes one draw even for the only legal foe.
+          if(single)rand();
+          const v=single?front[0]:target(a,front,rand);
           dealt=hit(a,v,v.mon.options[a.index].out,1,rand,undefined,review,onStatus);
         }
       }
@@ -460,9 +535,14 @@ function battle(group,model,side,rand,review,rotate){
         if(review&&!a.mon.enemy&&!alive(a))review.finish={cause:status,victim:a.mon.id};
       }
       if(dealt||!rotate&&(a.status==='burn'||a.status==='poison'))calm=0;
-      if(model.boss&&!a.mon.enemy&&dealt&&alive(front[0])){
+      if(!a.mon.enemy&&dealt&&front[0].mon.boss&&alive(front[0])){
         const victims=field.filter(alive);
         if(victims.length)retaliate(front[0],victims,group,model,rand);
+      }
+      if(single){
+        if(!alive(front[0]))return {turns,steps};
+        if(!alive(field[0]))field=selectTeam(side,front,max,field,model);
+        continue;
       }
       if(!front.every(alive)||!field.every(alive)){
         const opponents=enemies.filter(alive).slice(0,Math.min(max,3));
@@ -492,7 +572,7 @@ export function fight(model,rand,groups=model.groups,observe){
   let turns=0,stage=0,cleared=0,failure,stop,guardId,levelStop;
   let timing;
   // Seeded battle entry also assigns opponent UIDs before the turn queue.
-  if(model.zone||model.mode==='chapterRaid')rand();
+  if(model.boss&&model.mode!=='roam')rand();
   if(model.mode==='roam'){rand();rand();}
   for(const group of groups){
     if(group.heal){
