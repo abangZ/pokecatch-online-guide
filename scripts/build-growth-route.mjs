@@ -551,7 +551,10 @@ function main() {
       const [fromLbl, toLbl] = ev.actionLabel.split('→');
       let gemRef = null;
       const lastRawAct = rawActions[rawActions.length - 1];
+      // A verified save pays for and re-levels each rank separately, even
+      // when the same Pokémon advances twice in a row within one chapter.
       const canMergeGem =
+        !simulation &&
         prev &&
         prev.id === ev.id &&
         (!isV7 || (lastRawAct?.ref === prev.uid && (ev.focusSeq == null || lastRawAct.focusSeq == null || lastRawAct.focusSeq === ev.focusSeq))) &&
@@ -2127,7 +2130,14 @@ function main() {
           e: `All ${leagueAll.count}/${eliteLeagueTotal} Elite Leagues`
         });
       }
-      if (summary.r5Reached.length > 0) {
+      const trainedTogether = summary.r5Reached.length > 1 &&
+        summary.maxTasteReached.length === summary.r5Reached.length &&
+        summary.r5Reached.every(id => summary.maxTasteReached.includes(id));
+      if (trainedTogether) {
+        const count = summary.r5Reached.length;
+        const ei = firstEvOf(a => a.kind === 'rank' && a.toRank === 5);
+        candidates.push({ prio: 2, ei, z: `${count} 只主力 R5 满味`, e: `${count} members at R5 and max Taste` });
+      } else if (summary.r5Reached.length > 0) {
         const r5Id = summary.r5Reached[0];
         const mon = byId.get(r5Id);
         const nZh = SHORT_FORM_ZH[r5Id] || mon?.nameZh || String(r5Id);
@@ -2135,7 +2145,7 @@ function main() {
         const ei = firstEvOf((a) => a.kind === 'rank' && a.toRank === 5 && a.id === r5Id);
         candidates.push({ prio: 2, ei, z: `${nZh} R5`, e: `${nEn} R5` });
       }
-      if (summary.maxTasteReached.length > 0) {
+      if (!trainedTogether && summary.maxTasteReached.length > 0) {
         const mtId = summary.maxTasteReached[0];
         const mon = byId.get(mtId);
         const nZh = SHORT_FORM_ZH[mtId] || mon?.nameZh || String(mtId);

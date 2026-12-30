@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { withBase } from 'vitepress';
 import { data as rosterData } from '../utils/corePools.data';
 import { matchPriority, defaultWeights, priorityScore, scoreModes, withTeammates, type ScoreMode, type ScorePolicy, type SortKey, type Teammates } from '../utils/corePriority';
@@ -10,6 +10,8 @@ import { coreTraining } from '../utils/coreTraining.mjs';
 import CoreTrainingStatus from './CoreTrainingStatus.vue';
 import { useCorePoolLabels } from './corePoolLabels';
 import measurements from '../../data/core-priority.json';
+import plan from '../../data/core-endgame.json';
+import CoreEndgameTeams from './CoreEndgameTeams.vue';
 import { useLocale } from '../utils/i18n';
 import { openQuickDex } from '../utils/quickDex';
 import { pokemonSpriteUrl } from '../utils/sprite';
@@ -25,7 +27,15 @@ type Filter = 'all' | Member['role'];
 const pool = ref<Filter>('all');
 const rarity = ref<RarityKey | 'any'>('any');
 const sort = ref<SortKey>('overall');
-const showLineups = ref(false);
+const view = ref<'scores' | 'teams' | 'starters'>('scores');
+const views = ref<HTMLElement | null>(null);
+const team = ref({ foe: 720, tier: 5 });
+const hoopa = plan.elite.find(row => row.target === 720 && row.rank === 5)!;
+const withUmbreon = plan.optional.find(row => row.rank === 5)!;
+const rate = (row: typeof hoopa) => (100 * row.wins / row.n).toFixed(2) + '%';
+onMounted(() => {
+  if (window.location.hash === '#core-teams') view.value = 'teams';
+});
 const policy = ref<ScorePolicy>('score');
 const teammates = ref<Teammates>('both');
 const policies = {
@@ -58,16 +68,24 @@ async function showElite(form: Form, role: Member['role']) {
   await nextTick();
   eliteDialog.value?.showModal();
 }
-// Each row is a unique boss. Tiers are already deduplicated across recommended teams.
-function stageCount(form: Form): number {
-  return form.elite.reduce((total, row) => total + row.tiers.length + Number(row.shiny), 0);
-}
+// The separate Shiny archive is not part of the measured Elite coverage.
 function stageLabel(form: Form): string {
-  const n = stageCount(form);
-  return t(`精英挑战 · ${n} 关`, n === 1 ? 'Elite · 1 stage' : `Elite · ${n} stages`);
+  const regular = form.elite.reduce((n, row) => n + row.tiers.length, 0);
+  const shiny = form.elite.filter(row => row.shiny).length;
+  return [
+    regular && t(`精英 ${regular}`, `Elite ${regular}`),
+    shiny && t(`异色 ${shiny}`, `Shiny ${shiny}`)
+  ].filter(Boolean).join(' · ');
 }
-function challengeLink(bossId: number, tier: number | 'chroma') {
-  return withBase(localePath('/guide/legendary-challenges?boss=' + bossId + '&diff=' + tier));
+async function openTeam(foe: number, tier: number) {
+  eliteDialog.value?.close();
+  team.value = { foe, tier };
+  view.value = 'teams';
+  await nextTick();
+  views.value?.scrollIntoView({ block: 'start' });
+}
+function shinyLink(bossId: number) {
+  return withBase(localePath('/guide/legendary-challenges?boss=' + bossId + '&diff=chroma'));
 }
 const query = ref('');
 const types = meta.types as Record<string, { color: string }>;
@@ -104,7 +122,16 @@ const roster = data.members.map(member => {
 });
 const { box, error: boxError } = useBox();
 const hideDone = ref(false);
-const training = computed(() => box.value ? coreTraining(roster, box.value.mons, box.value.shinyDex) : null);
+// The optional goal follows the same Box criteria but has no rank or progress slot.
+const training = computed(() => box.value
+  ? coreTraining([...roster, { key: 197, role: 'endgame' }], box.value.mons, box.value.shinyDex)
+  : null);
+const showOptional = computed(() => {
+  const term = query.value.trim().toLowerCase();
+  return pool.value === 'all' && rarity.value === 'any' && ['overall', 'elite'].includes(sort.value)
+    && !(hideDone.value && training.value?.get(197)?.done)
+    && (!term || /^#?197$/.test(term) || [index[197].nameZh, index[197].nameEn].some(n => n.toLowerCase().includes(term)));
+});
 const endgame = roster.filter(m => m.role === 'endgame').sort((a, b) => b.modes.length - a.modes.length || b.forms.length - a.forms.length || a.key - b.key);
 const battles = roster.filter(m => m.role === 'battle').sort((a, b) => Number(b.outside) - Number(a.outside));
 const gates = roster.filter(m => m.role === 'gate');
@@ -117,7 +144,7 @@ const pools = computed(() => [
 const hasProductionModes = computed(() => pool.value === 'all' || pool.value === 'endgame');
 function selectPool(next: Filter) {
   pool.value = next;
-  if (!hasProductionModes.value && sort.value !== 'elite') sort.value = 'overall';
+  if (!hasProductionModes.value) sort.value = 'overall';
 }
 function reset() {
   selectPool('all');
@@ -163,20 +190,32 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 </script>
 
 <template>
-  <div class="pc-seg core-switch" role="group" :aria-label="t('核心养成内容', 'Core training views')">
-    <button class="pc-seg-btn" :class="{ active: !showLineups }" :aria-pressed="!showLineups" @click="showLineups = false">
-      {{ t('养成评分', 'Training scores') }} · v{{ data.priority.version }}
+  <div id="core-teams" ref="views" class="pc-seg core-switch" role="group" :aria-label="t('核心养成内容', 'Core training views')">
+    <button class="pc-seg-btn" :class="{ active: view === 'scores' }" :aria-pressed="view === 'scores'" @click="view = 'scores'">
+      {{ t('养成评分', 'Training scores') }} <span>v{{ data.priority.version }}</span>
     </button>
-    <button class="pc-seg-btn" :class="{ active: showLineups }" :aria-pressed="showLineups" @click="showLineups = true">
+    <button class="pc-seg-btn" :class="{ active: view === 'teams' }" :aria-pressed="view === 'teams'" @click="view = 'teams'">
+      {{ t('实测配队', 'Tested teams') }}
+    </button>
+    <button class="pc-seg-btn" :class="{ active: view === 'starters' }" :aria-pressed="view === 'starters'" @click="view = 'starters'">
       {{ t('8 + 4 起步方案', '8 + 4 starters') }}
     </button>
   </div>
-  <div v-if="showLineups">
+  <CoreEndgameTeams v-if="view === 'teams'" v-bind="team" />
+  <div v-if="view === 'starters'">
     <p class="reference-note">{{ t('这套起步方案保留原有的 6 种洞窟和 15 种开局。新版 12 种洞窟的实测收益见养成评分。',
       'This starter plan covers the original six caves and 15 openings. Training scores cover all 12 current caves.') }}</p>
     <slot />
   </div>
-  <div v-show="!showLineups" class="core-growth">
+  <div v-show="view === 'scores'" class="core-growth">
+    <div class="changes">
+      <strong>{{ t('本期调入', 'New to the 96') }}</strong>
+      <button v-for="[, id] in plan.swaps" :key="id" type="button" @click="reset(); query = String(id)">
+        <img :src="pokemonSpriteUrl(id)" width="32" height="32" alt="" />{{ pokeName(id) }}
+      </button>
+      <a :href="withBase(localePath('/guide/growth-route'))">{{ t('养成路线', 'Growth Route') }} →</a>
+      <a :href="withBase(localePath('/guide/underground#core-teams'))">{{ t('地下十队', 'Underground teams') }} →</a>
+    </div>
     <div class="controls">
       <div class="pc-seg" role="group" :aria-label="t('核心池', 'Training pool')">
         <button v-for="item in pools" :key="item.id" type="button" class="pc-seg-btn"
@@ -184,10 +223,10 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
           {{ item.label }} <span>{{ item.count }}</span>
         </button>
       </div>
-      <select v-model="sort" class="pc-select sort" :aria-label="t('按玩法筛选和排序', 'Filter and rank by mode')">
+      <select v-if="hasProductionModes" v-model="sort" class="pc-select sort" :aria-label="t('按玩法筛选和排序', 'Filter and rank by mode')">
         <option value="overall">{{ t('综合评分 ↓', 'Overall score ↓') }}</option>
         <template v-for="mode in scoreModes" :key="mode">
-          <option v-if="hasProductionModes || mode === 'elite'" :value="mode">{{ localize(labels[mode]) }} ↓</option>
+          <option :value="mode">{{ localize(labels[mode]) }} ↓</option>
         </template>
       </select>
       <select v-if="hasProductionModes && sort !== 'elite'" v-model="teammates" class="pc-select" :aria-label="t('资源队友练度', 'Resource teammates')">
@@ -247,12 +286,12 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <div class="explanation">
           <p>{{ t('同一推荐阵容、站位和随机种子下，仅将目标从满级非异色 R0 无口味练到 R5，较高的攻击项加成 20%（同值取特攻）。假定已有出战形态，不计获取和培养成本。',
             'Same lineup, order and seeds. Only the target changes, from non-Shiny Lv. 100 R0 without Taste to R5 with +20% to its stronger attack (SpA on ties). Assumes forms are available and excludes costs.') }}</p>
-          <p>{{ tf('地下 10 队各测 {n} 种洞窟，均从第 1 层出发。每种洞窟等权，队友分别为裸 R0 和满练 R5。单趟收益为真碎片加晶洞对应宝石的商店价，派遣时间另列，不参与计分。',
-            'All 10 teams start at floor 1 in each of {n} equally weighted caves, with bare R0 and fully trained R5 teammates. Each trip counts shards plus geodes at gem shop prices. Time is shown separately.', { n: data.priority.themes.length }) }}</p>
+          <p>{{ tf('地下 10 队各测 {n} 种洞窟，均从第 {floor} 层出发。每种洞窟等权，队友分别为裸 R0 和满练 R5。单趟收益为真碎片加晶洞对应宝石的商店价，派遣时间另列，不参与计分。',
+            'All 10 teams start at floor {floor} in each of {n} equally weighted caves, with bare R0 and fully trained R5 teammates. Each trip counts shards plus geodes at gem shop prices. Time is shown separately.', { n: data.priority.themes.length, floor: measurements.undergroundFrom }) }}</p>
           <p>{{ t('方块与工厂按 R0 和 R5 两套名单及对应的队友练度测试。选择队友练度后，只统计该档出战的场景，精英分不变。方块按 5 个工作日和 2 个周末日加权，每颗彩虹糖和普通方块各算 1。工厂只计经验糖。',
             'Boss and Factory use the R0 and R5 lineups at their respective training levels. Selecting a level counts only those appearances and leaves Elite unchanged. Blocks and rainbow candies count equally, weighted for five weekdays and two weekend days. Factory counts XP candy only.') }}</p>
-          <p>{{ tf('精英按 III、II、IV、I、V 阶的顺序，为每个成员和首领形态选第一支可用推荐队。队友进阶等于挑战阶级，无口味。异色捕获另供查询，不计入评分。每个场景的养成前后配对实测，精英各 {n} 场，其余各 {m} 场。',
-            'For each member and Elite foe form, we take the first eligible team in tier order III, II, IV, I, V. Teammates match the tier without Taste. Shiny catches are listed separately. Each scenario uses {n} paired trials for Elite and {m} for other modes.', { n: data.priority.runs.elite, m: data.priority.runs.boss }) }}</p>
+          <p>{{ tf('精英按 63 种首领形态的 I–V 阶逐场计分，队友为满练 R5。额外推荐和异色捕获不计分。每个场景的养成前后配对实测，精英各 {n} 场，其余各 {m} 场。',
+            'All five tiers for each of 63 Elite foe forms count, with teammates at max R5. Optional teams and Shiny catches do not count. Each scenario uses {n} paired trials for Elite and {m} for other modes.', { n: data.priority.runs.elite, m: data.priority.runs.boss }) }}</p>
           <p>{{ t('平均收益将出战场景的平均增量相加。稳健收益再减去配对总增量的 1.96 倍标准误，减少偶然高收益的影响。两种算法都按各玩法第一名折算为 100 分，非正值记 0。综合分按上方权重加权，未出战项记 0。点分数查看明细。',
             'Mean gain sums the average gains across appearances. Conservative gain subtracts 1.96 standard errors of the paired total. Both scale the highest gain in each mode to 100 and floor nonpositive gains at zero. Overall scores use the weights above, with missing modes contributing zero. Select a score for details.') }}</p>
         </div>
@@ -260,16 +299,29 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <details class="rules">
         <summary>{{ t('入选规则', 'Selection') }} · {{ t('名单基准', 'Roster baseline') }} v{{ data.version }}</summary>
         <div class="explanation">
-          <p>{{ t('池 1 合并了地下通道收益档的 30 个成员、宝可方块首领新增的 39 个成员和糖果工厂新增的 3 个成员。',
-            'Pool 1 starts with 30 Underground members on the reward plan. Pokéblock Boss adds 39 and Candy Factory adds 3.') }}</p>
-          <p>{{ t('普通超级进化和基础形态共用个体。独立捕获的传说超级进化、原始形态分别计算。两池共 96 个成员、100 个形态，普通和异色可能需要分别捕获。',
-            'Regular Mega Evolutions share a slot with their base form. Separately caught legendary Megas and Primal forms count individually. The two pools cover 96 members and 100 forms. Regular and Shiny variants may require separate catches.') }}</p>
+          <p>{{ t('池 1 有 72 只。地下十队占 30 只，方块首领新增 39 只，工厂再加水君，精英再加坦克臭鼬和暴雪王。',
+            'Pool 1 has 72 members. Underground uses 30, Pokéblock Boss adds 39, Factory adds Suicune, and Elite adds Skuntank and Abomasnow.') }}</p>
+          <p>{{ t('核心名单考虑难关覆盖，综合分衡量各项收益之和。超级暴雪王只在基格尔德 I–V 出战，综合排名靠后。主攻基格尔德时可先练它和冰伊布。',
+            'The roster covers tough stages. Scores measure gains across modes. Mega Abomasnow only fights Zygarde I–V, so its overall rank is low. Train it alongside Glaceon if Zygarde is your next goal.') }}</p>
+          <p>{{ t('普通超级进化和基础形态共用个体。独立捕获的传说超级进化、原始形态分别计算。两池共 96 个成员、105 个形态，普通和异色可能需要分别捕获。',
+            'Regular Mega Evolutions share a slot with their base form. Separately caught legendary Megas and Primal forms count individually. The two pools cover 96 members and 105 forms. Regular and Shiny variants may require separate catches.') }}</p>
           <p>{{ t('池 2 沿用原名单的获取前置，假设已有 54 只满级、非异色、无口味的 R0 成员。新版养成路线有独立的开局清单，请按路线页准备。',
             'Pool 2 retains the original prerequisites, assuming 54 non-Shiny Lv. 100 R0 Pokémon without Taste. The updated Growth Route has its own starting checklist.') }}</p>
           <a :href="withBase(localePath('/guide/growth-route'))">{{ t('查看养成路线', 'View Growth Route') }}</a>
         </div>
       </details>
     </div>
+    <aside v-if="showOptional" class="optional">
+      <button type="button" class="extra-mon" @click="openQuickDex(197)">
+        <img :src="pokemonSpriteUrl(197)" width="48" height="48" alt="" />
+        <strong>{{ t('额外推荐', 'Optional') }} · {{ pokeName(197) }}</strong>
+      </button>
+      <span>{{ t('不计入 96 只和完成进度。Lv.100、R5、物攻 +20%。', 'Outside the 96 and progress total. Lv. 100, R5, Atk +20%.') }}</span>
+      <button type="button" class="compare" @click="openTeam(720, 5)">
+        {{ t('胡帕 V 胜率', 'Hoopa V win rate') }} {{ rate(hoopa) }} → {{ rate(withUmbreon) }} · {{ t('对比阵容', 'Compare teams') }}
+      </button>
+      <CoreTrainingStatus v-if="training" :status="training.get(197)" />
+    </aside>
     <p v-if="policy === 'stableScore'" class="reference-note">{{ t('已按稳健收益排序。抽样波动越大，扣分越多。分数接近时可视为同档。',
       'Ranked by conservative gain. Noisier estimates receive a larger deduction. Treat similar scores as ties.') }}</p>
     <div v-if="!sumWeights && sort === 'overall'" role="alert" class="weight-warning">
@@ -280,7 +332,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       {{ t('当前筛选下的成员都已完成。', 'All matching members are complete.') }}
       <button class="reset" type="button" @click="hideDone = false">{{ t('显示已完成', 'Show completed') }}</button>
     </div>
-    <div v-else-if="!total" role="status" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
+    <div v-else-if="!total && !showOptional" role="status" class="empty">{{ t('没有符合条件的成员。请换个名称、编号或重置筛选。', 'No matches. Try another name or ID, or reset the filters.') }}</div>
     <section v-for="group in sections" :key="group.title" :aria-label="group.title">
       <div class="pc-section-title" role="heading" aria-level="2">
         <span>{{ group.title }} <strong>{{ group.rows.length }}</strong></span>
@@ -305,12 +357,13 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
                   <span v-for="type in index[form.id].types" :key="type" class="pc-type-pill"
                     :style="{ backgroundColor: types[type].color, color: getTypeTextColor(type) }">{{ typeName(type) }}</span>
                 </span>
-                <span v-if="m.role === 'endgame'" class="modes">
+                <span v-if="m.role === 'endgame' && form.modes.length" class="modes">
                   <span v-for="mode in form.modes" :key="mode" :class="{ selected: sort === mode }" :title="localize(activities[mode])">
                     {{ localize(shortNames[mode]) }}
                   </span>
                 </span>
-                <span v-else class="purpose">{{ purpose(m, m.status?.shinyOnly) }}</span>
+                <span v-else-if="m.role !== 'endgame'" class="purpose">{{ purpose(m, m.status?.shinyOnly) }}</span>
+                <span v-else class="purpose">{{ t('精英专用', 'Elite only') }}</span>
               </button>
               <button v-if="form.elite.length" type="button" class="battle-tag" aria-haspopup="dialog"
                 :aria-label="tf('查看{name}的{label}', 'View {name}: {label}', { name: name(form), label: stageLabel(form) })"
@@ -343,10 +396,9 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <div class="elite-list">
           <p>{{ t('满级 R0 无口味 → R5 主攻 +20%。数值为出战时的单场均值。', 'Lv. 100 R0 without Taste → R5 with +20% main attack. Values are per appearance.') }}</p>
           <p v-if="detail.role === 'endgame' && teammates !== 'both'">
-            {{ tf('资源玩法仅计队友为 {tier} 的出战场景。精英队友按挑战阶级计算。',
-              'Resource modes count appearances with {tier} teammates only. Elite teammates match the challenge tier.', { tier: teammates.toUpperCase() }) }}
+            {{ tf('资源玩法仅计队友为 {tier} 的出战场景。精英队友始终为满练 R5。',
+              'Resource modes count appearances with {tier} teammates only. Elite teammates are always at max R5.', { tier: teammates.toUpperCase() }) }}
           </p>
-          <p v-if="detail.role !== 'endgame'">{{ t('以下仅评估可选精英战。获取前置请按卡片所列要求培养。', 'These optional Elite scores do not change the prerequisites on the card.') }}</p>
           <div v-for="row in breakdown" :key="row.mode" class="gain-row">
             <div>
               <strong>{{ localize(labels[row.mode]) }}</strong>
@@ -386,19 +438,16 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
           <button type="button" autofocus @click="eliteDialog?.close()">{{ t('关闭', 'Close') }}</button>
         </div>
         <p v-if="selected.role === 'gate'">{{ t('获取路线只要求持有或带队。以下精英阵容可选。', 'Only ownership or party presence is required for this route. These teams are optional.') }}</p>
-        <p class="elite-summary">{{ t(
-          `共 ${stageCount(selected.form)} 关，涉及 ${selected.form.elite.length} 个首领。`,
-          `Stages: ${stageCount(selected.form)} · Bosses: ${selected.form.elite.length}`
-        ) }}</p>
-        <p>{{ t('选阶级或异色抓捕，查看这只宝可梦参与的关卡。每关只计一次。', 'Choose a tier or Shiny capture to open the challenge. Each stage counts once.') }}</p>
+        <p class="elite-summary">{{ stageLabel(selected.form) }}</p>
+        <p>{{ t('选阶级查看核心实测配队。异色抓捕链接指向独立的捕获攻略，不计入评分。', 'Choose a tier to see the tested core team. Shiny capture links open a separate guide and do not count toward scores.') }}</p>
         <div class="elite-list">
           <div v-for="row in selected.form.elite" :key="row.bossId" class="elite-row">
             <span class="opponent"><img :src="pokemonSpriteUrl(row.bossId)" width="36" height="36" alt="" />{{ pokeName(row.bossId) }}</span>
             <span class="tiers">
-              <a v-for="tier in row.tiers" :key="tier" :href="challengeLink(row.bossId, tier)"
+              <button v-for="tier in row.tiers" type="button" :key="tier"
                 :aria-label="tf('查看{boss}精英 {tier} 阵容', 'View {boss} Elite {tier} teams', { boss: pokeName(row.bossId), tier: numerals[tier] })"
-                @click="eliteDialog?.close()">{{ numerals[tier] }}</a>
-              <a v-if="row.shiny" class="shiny-link" :href="challengeLink(row.bossId, 'chroma')"
+                @click="openTeam(row.bossId, tier)">{{ numerals[tier] }}</button>
+              <a v-if="row.shiny" class="shiny-link" :href="shinyLink(row.bossId)"
                 :aria-label="tf('查看{boss}异色抓捕阵容', 'View Shiny {boss} capture teams', { boss: pokeName(row.bossId) })"
                 @click="eliteDialog?.close()">{{ t('异色抓捕', 'Shiny capture') }}</a>
             </span>
@@ -410,8 +459,26 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 </template>
 
 <style scoped>
-.core-switch { margin-bottom: 14px; max-width: 100%; }
+.core-switch { margin-bottom: 14px; max-width: 100%; flex-wrap: wrap; scroll-margin-top: 100px; }
+.changes, .optional { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:0 0 12px; }
+.changes button, .extra-mon { display:inline-flex; gap:4px; align-items:center; }
+.changes button, .changes a, .optional button { font-weight:650; color:var(--accent); cursor:pointer; }
+.changes button:hover, .optional button:hover { text-decoration:underline; }
+.changes img, .extra-mon img { image-rendering:pixelated; }
+.optional { background:var(--tint); padding:6px 12px; border-radius:var(--pc-r-md); margin:10px 0; font-size:13px; line-height:1.55; }
+.optional :deep(.training) { border-top:none; }
+.optional .compare { text-align:left; }
+.tiers button { cursor:pointer; }
 .core-switch .pc-seg-btn { min-height: 38px; white-space: normal; line-height: 1.3; }
+@media (max-width: 600px) {
+  .core-switch { display:grid; grid-template-columns:1.2fr 1fr 1fr; }
+  .core-switch .pc-seg-btn { padding-inline:4px; height:100%; }
+  .core-switch .pc-seg-btn span { display:block; font-size:12px; }
+  .changes { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px 4px; }
+  .changes strong { grid-column:1/-1; }
+  .changes button { flex-direction:column; text-align:center; font-size:13px; line-height:1.25; gap:0; }
+  .changes a { grid-column:span 2; text-align:center; margin-top:3px; }
+}
 .reference-note { margin: 6px 0 14px; font-size: 14px; color: var(--vp-c-text-2); }
 .cave-results { margin-top: 8px; font-size: 13px; }
 .cave-results summary { color: var(--accent); cursor: pointer; font-weight: 650; }
@@ -579,7 +646,7 @@ section + section { margin-top: 26px; }
   .member-grid.prerequisites { grid-template-columns: 1fr; }
   .modes span + span::before { padding: 0 2px; }
 }
-.battle-tag, .elite-head button, .tiers a {
+.battle-tag, .elite-head button, .tiers :is(a, button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -594,7 +661,7 @@ section + section { margin-top: 26px; }
   cursor: pointer;
 }
 .battle-tag { margin: 0 6px 7px; padding: 4px 2px; line-height: 1.3; }
-.battle-tag:hover, .elite-head button:hover, .tiers a:hover { background: var(--ink); color: white; }
+.battle-tag:hover, .elite-head button:hover, .tiers :is(a, button):hover { background: var(--ink); color: white; }
 .elite-dialog {
   position: fixed;
   inset: 0;
@@ -621,10 +688,10 @@ section + section { margin-top: 26px; }
 .elite-row { border-top: 1px solid var(--pc-border); padding: 6px 0; flex-wrap: wrap; }
 .opponent { font-weight: 650; }
 .tiers { margin-left: auto; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.tiers .shiny-link { width: auto; padding-inline: 8px; white-space: nowrap; }
-.tiers a { width: 35px; min-height: 36px; }
+.tiers a.shiny-link { width: auto; padding-inline: 8px; white-space: nowrap; }
+.tiers :is(a, button) { width: 35px; min-height: 36px; }
 @media (max-width: 720px) {
   .battle-tag { min-height: 36px; margin-inline: 4px; }
-  .tiers a { width: 38px; min-height: 38px; }
+  .tiers :is(a, button) { width: 38px; min-height: 38px; }
 }
 </style>

@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { withBase } from 'vitepress';
 import growthRouteData from '../../data/growth-route.json';
+import coreMining from '../../data/underground-core.json';
 import { caveNames, caveTypes } from '../utils/undergroundThemes.mjs';
 import { useDomainI18n } from '../utils/domainI18n';
 import metaData from '../../data/meta.json';
@@ -453,6 +454,8 @@ const ugBreakthroughByUid = new Map<string, UgBreakthrough>(
   ugBreakthroughs.filter(bt => bt.uid).map(bt => [bt.uid!, bt])
 );
 const v7Stages = (data.stages ?? []) as V7Stage[];
+const coreFinish = v7Stages.find(stage => [471, 435, 282, 460].every(id =>
+  stage.summary.r5Reached.includes(id) && stage.summary.maxTasteReached.includes(id)));
 const useChapterFlow = isV7 && v7Stages.length > 0;
 const v7StageById = new Map<string, V7Stage>(v7Stages.map(st => [st.id, st]));
 const eliteClears = (data.eliteClears ?? []) as EliteClearEntry[];
@@ -2410,6 +2413,35 @@ onUnmounted(() => {
       </span>
     </div>
 
+    <div v-if="coreFinish" class="gr-core-finish">
+      <div>
+        <button type="button" @click="jumpToV7Chapter(coreFinish.number)">
+          {{ isEn ? `Chapter ${coreFinish.number} · Finish the four new members` : `第 ${coreFinish.number} 章 · 补练四位新成员` }} →
+        </button>
+        <a :href="withBase(localePath('/guide/core-growth#core-teams'))">{{ isEn ? 'Tested teams' : '核心实测配队' }} →</a>
+        <a :href="withBase(localePath('/guide/underground#core-teams'))">{{ isEn ? 'Ten Underground teams' : '地下十队' }} →</a>
+      </div>
+      <p>{{ isEn
+        ? 'Start with Glaceon, Skuntank, Gardevoir and Abomasnow at Lv. 100 R0. After all six Leagues, finish them at R5. Umbreon is optional for tougher Hoopa tiers and excluded from the route budget.'
+        : '开局准备满级 R0 的冰伊布、坦克臭鼬、沙奈朵和暴雪王。六区联盟打完后再补齐 R5。月亮伊布只额外推荐给想提高胡帕高阶胜率的玩家，路线未计入它的开销。' }}</p>
+      <details>
+        <summary>{{ isEn ? 'Ranks, Taste, Mega Stones and dispatch' : '查看补练开销、口味、超级石和派遣条件' }}</summary>
+        <ul>
+          <li>{{ isEn
+            ? 'Glaceon, Skuntank and Gardevoir go from R1 to R5 for 14 gems each. Abomasnow goes from R0 to R5 for 15, making 57 in this chapter. Give Skuntank +20% Atk and the others +20% SpA.'
+            : '冰伊布、坦克臭鼬、沙奈朵从 R1 升到 R5，各用 14 颗进阶石。暴雪王从 R0 升到 R5 用 15 颗，本章合计 57 颗。坦克臭鼬练物攻 +20%，其余三只练特攻 +20%。' }}</li>
+          <li>{{ isEn
+            ? 'For the Elite lineups, claim Gardevoirite with R5 Gardevoir after the Kalos League. For Abomasite, challenge the Sinnoh Route 216 boss during a blizzard. Stone farming and weather waits are outside the daily counts.'
+            : '终局精英配队需要超级石。通关卡洛斯联盟后，持有 R5 沙奈朵可领取对应进化石。暴雪王进化石要在暴风雪天气挑战神奥 216 号道路首领。刷石和等天气的时间未计入日常轮数。' }}</li>
+          <li>{{ isEn
+            ? 'Optional Umbreon needs 15 Dark gems from R0, or 14 from R1. Aim for Lv. 100 R5 and +20% Atk.'
+            : '选练月亮伊布时，从 R0 开始需 15 颗恶系进阶石，已有 R1 则需 14 颗。目标为满级 R5、物攻 +20%。' }}</li>
+          <li>{{ isEn
+            ? `Use each chapter’s teams from floor ${caves.from}. Switch to the ten core teams only after acquiring all 30 members, training them and unlocking floor ${coreMining.from} as a starting point.`
+            : `路线各章用当时已有的成员，从第 ${caves.from} 层派遣。备齐并练好 30 只队员、解锁第 ${coreMining.from} 层起步后，再切换到地下十队。` }}</li>
+        </ul>
+      </details>
+    </div>
     <div class="gr-prep">
     <details class="gr-opening-notes">
       <summary>{{ isEn ? 'Starting inventory and rules' : '开局库存与规则' }}</summary>
@@ -4197,6 +4229,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.gr-core-finish { margin-block:12px; padding:12px 14px; font-size:14px; line-height:1.6; border-radius:var(--pc-r-md); background:var(--tint); }
+.gr-core-finish > div { display:flex; flex-wrap:wrap; align-items:center; gap:5px 16px; }
+.gr-core-finish :is(a, button, summary) { color:var(--accent); text-align:left; cursor:pointer; font-weight:650; }
+.gr-core-finish :is(p, ul) { line-height:1.6; margin:6px 0; }
 .gr-version-note {
   font-size: var(--pc-fs-xs);
   line-height: 1.6;

@@ -13,6 +13,12 @@ function trainingKey(id) {
     ? rules.forms[id] ?? id : id;
 }
 
+// The reversible form and the Box entry must recommend the same Taste.
+export function coreTaste(id) {
+  const {atk, spa} = db.stats[trainingKey(id)].base;
+  return atk > spa ? 'atk' : 'spa';
+}
+
 function goalFor({key, role, note}) {
   if (role === 'gate') return {level: 0, rank: 0};
   if (role === 'battle') {
@@ -22,9 +28,7 @@ function goalFor({key, role, note}) {
       ? {level: 100, rank, taste: 'spa', dislike: 'atk'}
       : {level: 100, rank};
   }
-  // Same target as the core priority trials. Use the shared individual's stats.
-  const {atk, spa} = db.stats[key].base;
-  return {level: 100, rank: db.maxRank, taste: atk > spa ? 'atk' : 'spa'};
+  return {level: 100, rank: db.maxRank, taste: coreTaste(key)};
 }
 
 function checkMon(mon, goal) {

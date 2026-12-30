@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Compare training gains in 12 caves, Elite challenges, Pokéblock Boss and Candy Factory. Track My Box progress or browse the 8 + 4 core roster.
+description: Compare 96 core Pokémon, 315 Elite teams, ten Underground squads and optional Umbreon. Track My Box progress or browse the 8 + 4 starter plan.
 ---
 
 <script setup>

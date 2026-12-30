@@ -14,25 +14,26 @@ const forms = rows('endgame').flatMap(member => member.forms.map(form => ({ form
 
 # Endgame Pokémon pools
 
-[View the 8 + 4 roster, Shiny targets and Underground teams](./core-growth.md). The tables below cover the previous pools.
+[Compare scores and tested teams](./core-growth.md) · [Plan training by chapter](./growth-route.md)
 
 <CorePoolLinks />
 
-- **Building endgame teams?** Check the battle form in Pool 1. Matching keys can share a Pokémon. Keep separate regular and Shiny copies when a team calls for both.
-- **Unlocking a catch?** Of the 24 extra members in Pool 2, 12 battle and 12 only need to be kept or brought along. For a regular first clear, check your current roster against the [Elite teams](./legendary-challenges.md) before investing.
+**v0.6.354** (build `a1d85fb417`) covers 96 members in 105 forms. Umbreon is an optional pick for tougher Hoopa tiers. Eelektross stays in the core roster.
 
-Based on **v0.6.232** (build `5c4243f096`). The 96 entries cover 100 battle forms. How many you need to catch and train depends on your starting roster, colors and teams.
+| Out | In | Key matchups |
+| --- | --- | --- |
+| Cacturne | Glaceon | Both Landorus forms and Zygarde |
+| Meganium | Skuntank | Hoopa Confined and Unbound |
+| Alakazam | Gardevoir | Mega Gardevoir against Latios IV and V |
+| Mienshao | Abomasnow | Mega Abomasnow with Glaceon against Zygarde I–V |
 
-::: details Starting roster and counting rules
+The roster covers tough matchups. Training scores measure gains across all modes. Mega Abomasnow scores lower because it only appears in the five Zygarde tiers. Prioritize it earlier if Zygarde is blocking progress.
 
-- **Pool 1** starts with 30 members from the [Underground](./underground.md) reward plan. Keeping their flavors fixed, [Pokéblock Boss](./bloc-boss.md) adds 39 with Jolteon against Pelipper. [Candy Factory](./candy-factory.md) adds Jirachi, Meganium and Xerneas. Teams were chosen for floor reach and consistency, including floors above the reward cap.
-- **Pool 2** assumes 54 regular Lv. 100 R0 Pokémon with no flavor training, including 50 legendary or distinct forms and four regular species. Six of the 12 battlers also count toward 18 ownership checks, giving 24 unique entries. The starting roster covers 20. Get Ditto, Shelmet and Hoopa Confined for unlocks and train Shiny Mantine for battle.
-- **Check the order.** Verify colors, forms, Pokédex entries, unlock battles, items, gems, weather and rotations. Use a teammate only after obtaining and training it. Changing teams, Shiny requirements or the Underground plan can change both pools.
-- **Scope.** Each of the 261 stages recorded a win and each of the 38 Shiny targets a catch in separate checks. The full route was never timed on one save. The counts do not establish a minimum. [Requirements and team order](https://chatgpt.com/space/page_6e8cca3eced481918e99d811df635834)
+- **Pool 1** starts with 30 [Underground](./underground.md) members. Pokéblock Boss adds 39, Candy Factory adds Suicune, and Elite I–V add Skuntank and Abomasnow, for 72 distinct members. Trials use regular Pokémon. Box progress keeps the Shiny collection goal for non-legendaries.
+- **Pool 2** keeps the original 24 prerequisites. That plan assumed 54 regular Lv. 100 R0 Pokémon without Taste, including 50 legendaries or distinct forms and four regular species. The original roster covered 20 prerequisites. Obtain Ditto, Shelmet, Hoopa Confined and Shiny Mantine separately. The updated Growth Route has its own starting checklist.
+- **Check the order.** Forms, colors, items, weather and rotations affect availability. The original Shiny catch records explain the prerequisites and do not affect the new scores.
 
-:::
-
-## Pool 1 · 72 members in 76 forms {#endgame}
+## Pool 1 · 72 members in 81 forms {#endgame}
 
 Match the form ID to the team. Reversible Mega Evolutions share a Pokémon with their base form. Legendary Megas and Primal forms caught separately have their own keys, as with Kyogre and Primal Kyogre.
 
@@ -52,7 +53,7 @@ Match the form ID to the team. Reversible Mega Evolutions share a Pokémon with 
 
 Of the 11 battlers already in the starting roster, raise eight to R5 and keep three at R0. Six also unlock encounters. Keep them until those checks are complete.
 
-**Shiny Mantine is included in Pool 2.** This team won 287 battles and caught Shiny Primal Groudon 4 times in 4,096 attempts. Allow time for retries or consider training a replacement.
+**Shiny Mantine is included in Pool 2.** The original team won 287 battles and caught Shiny Primal Groudon 4 times in 4,096 attempts. Allow time for retries or consider training a replacement.
 
 <table>
   <thead><tr><th>Member</th><th>Key</th><th>At start</th><th>Role</th></tr></thead>

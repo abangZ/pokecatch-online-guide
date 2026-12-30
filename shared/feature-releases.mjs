@@ -232,6 +232,7 @@ export const releases={
     ...baseline('配置队伍与对战条件，比较多次模拟的结果。各玩法的更新记录在对战场景标题旁。','Configure teams and conditions and compare simulation results. Each mode has its own history beside the arena title.')
   ],
   'guide/underground':[
+    entry('2.2.0','2026-12-31','新增 v0.6.354 核心十队。四坑从 150 层出发，按实际洞窟分三波派遣，自动排除已用队伍。可撤回上一波，也可切回动态推荐和我的 Box。','New v0.6.354 core teams start at floor 150 with four bays. Enter current caves for three waves with no reused teams. Undo the last wave or switch to dynamic recommendations or My Box.'),
     entry('2.1.0','2026-12-30','四坑我的 Box 首次算好后，按推荐整波派出并填入新洞，即可查看下一波。三奖偏进阶石沿用传说和至尊双石配队，另列神奇糖果。大众选洞时可继续操作。两种模式都保留开局预计奖励、均层、刷新波动范围和行程时间，默认展开分布图。','With four slots in My Box, follow the plan and fill in refreshed caves to see the next wave without recalculating. Prioritizing stones with all three rewards keeps the two-stone teams and shows Rare Candy too. Public cave selection stays responsive. Both views keep the opening estimates for rewards, average floors, refresh range and trip time, with charts open by default.'),
     entry('2.0.0','2026-12-28','从 12 种洞穴中填入当前坑位，每次刷新后补上新洞。大众推荐和我的 Box 会按剩余趟数、可用队员与借位重新安排。可选总收益优先或省操作优先。每波按最慢一队计时，从首派起累计 24 小时。旧版大众方案暂停，记录保留。','Enter the caves in your bays and fill in new ones after each refresh. Both public and My Box plans use the 12 cave types, remaining trips, available Pokémon and loans. Choose higher yield or fewer visits. The 24-hour budget starts with the first dispatch and each wave takes as long as its slowest team. Previous public plans are paused with their records saved.'),
     entry('1.16.0','2026-12-27','大众推荐逐只标明异色图鉴加成。我的 Box 按所选奖励侧重和巴黎午夜前预计可收的奖励选队，保留各步进度，完成后展示最终排程。修复自由借位漏选自有队和未排满却显示完成的问题。','Guide teams show each Shiny Dex bonus. My Box uses your reward priority and expected rewards before midnight in Paris. See each step and the final schedules when ready. Fixed missed owned teams when borrowing is allowed and incomplete schedules shown as full.'),
@@ -335,6 +336,7 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('3.0.0','2026-12-31','按新名单重测四项评分。地下从 150 层起步，精英覆盖 63 种首领形态的 I–V 阶。可查看实际阵容和站位，对比选练月亮伊布前后的胡帕胜率。','All four scores use the revised roster. Underground starts on floor 150 and Elite covers all five tiers for 63 foe forms. Check battle order and compare Hoopa win rates with and without optional Umbreon.'),
     entry('2.0.0','2026-12-30','按游戏 v0.6.354 重测四项养成收益。可按裸 R0 或满练 R5 队友排序，切换平均和稳健收益，逐洞对比 12 种洞窟的收益与耗时。原 8 + 4 方案保留在独立选项中。','Training scores now use v0.6.354 trials across four modes. Choose R0 or R5 teammates, compare mean and conservative gains, and inspect rewards and time for all 12 caves. The original 8 + 4 plan remains available.'),
     entry('1.6.2','2026-12-30','阵容里的进阶、异色图鉴加成和借入身份改用统一标记。','Team cards now use consistent badges for ranks, Shiny Dex bonuses and loans.'),
     entry('1.6.1','2026-12-27','精英捕捉和地下派遣的阵容详情逐只显示异色图鉴加成，并标出借员。','Elite catch and Underground team details show each Shiny Dex bonus and identify borrowed Pokémon.'),
@@ -358,6 +360,7 @@ export const releases={
     entry('1.0.0','2026-12-19','按稀有度和地区图鉴增量选择交换目标。','Choose trades by rarity and regional Pokédex gains.')
   ],
   'guide/core-pokemon-pools':[
+    entry('2.0.0','2026-12-31','核心池换入冰伊布、坦克臭鼬、沙奈朵、暴雪王，保留麻麻鳗鱼王。96 个成员展开为 105 个形态。月亮伊布单列为额外培养建议。','Glaceon, Skuntank, Gardevoir and Abomasnow join the core. Eelektross stays. The 96 members cover 105 forms. Umbreon is a separate training suggestion.'),
     entry('1.1.1','2026-12-27','新增 8＋4 核心养成入口，原分池表保留查询。','Open the new 8 + 4 training plan or refer to the previous pool tables.'),
     entry('1.1.0','2026-12-22','新增英文核心池名单。按用途直接定位出战形态、前置练度和仅需持有的成员。','The roster is now available in English. Jump to battle forms, prerequisite builds or ownership requirements.'),
     ...baseline('对照两个核心池的用途和形态清单。','Compare the two core pools and their form lists.')
@@ -367,6 +370,7 @@ export const releases={
     ...baseline('按资源需求查找挂机地点。','Compare locations for idle farming.')
   ],
   'guide/growth-route':[
+    entry('3.0.0','2026-12-31','新版开局准备暴雪王，无需培养月亮伊布。六区精英联盟通关后，新增一章把四位新成员补到 R5 和主攻满味。各章阵容、开销和首通顺序已重新验证。','Start with Abomasnow. Umbreon is optional. After the six Elite Leagues, a new chapter takes the four additions to R5 and max offensive Taste. Chapter teams, costs and first clears have been retested.'),
     entry('2.0.0','2026-12-30','按游戏 v0.6.354 重算卡洛斯通关后的养成路线。开局已解锁 4 槽，每天派遣 10 趟。各章可按 12 种洞窟查看队伍、真碎片、折算收益和耗时。首通与养成开销经过连续存档复测，另列解锁后普通区的捕获队伍和概率。','Recalculated the post-Kalos route for v0.6.354 with four open bays and ten daily trips. Compare teams, actual shards, equivalent rewards and trip times for all 12 caves at each stage. Continuous saves verify first clears and training costs. Unlock steps include separate catch teams and odds.'),
     entry('1.2.3','2026-12-30','养成路线统一标出进阶和口味投入，方便比较各步变化。','Compare rank and taste upgrades at each step with consistent training badges.'),
     entry('1.2.2','2026-12-27','世界首领链接直接打开精英挑战中的对应栏目。','World Boss links now open the matching Elite Challenge tab.'),

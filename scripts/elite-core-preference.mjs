@@ -2,20 +2,13 @@ import { readFileSync } from 'node:fs';
 
 // The guide lists both battle forms and their separately counted body keys.
 export function readCorePool() {
-  const doc = readFileSync(new URL('../docs/guide/core-pokemon-pools.md', import.meta.url), 'utf8');
-  const forms = new Map();
-  for (const line of doc.split(/\r?\n/)) {
-    const row = /^\|[^|]+\|\s*#(\d+)\s*\|\s*([^|]*)\|/.exec(line);
-    if (!row) continue;
-    const id = Number(row[1]);
-    const body = Number(/^#(\d+)/.exec(row[2])?.[1] ?? id);
-    forms.set(id, body);
+  const plan = JSON.parse(readFileSync(new URL('../docs/.vitepress/data/core-endgame.json', import.meta.url), 'utf8'));
+  const bodies = new Set([...plan.endgame, ...plan.battle, ...plan.gate]);
+  const forms = Object.keys(plan.forms).map(Number);
+  if (forms.length !== 81 || bodies.size !== 96 || Object.values(plan.forms).some(id => !bodies.has(id))) {
+    throw new Error('Unexpected core roster');
   }
-  const bodies = new Set(forms.values());
-  if (forms.size !== 100 || bodies.size !== 96) {
-    throw new Error(`Unexpected core pool: ${forms.size} forms, ${bodies.size} bodies`);
-  }
-  return new Set([...bodies, ...forms.keys()]);
+  return new Set([...bodies, ...forms]);
 }
 
 // A selection prior only. Never change the measured cost or restrict eligibility.

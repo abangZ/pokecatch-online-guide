@@ -10,8 +10,12 @@ const base = data('underground-daily-batches').profiles.allRobust;
 const dex = data('pokemon-index');
 const mons = new Map(data('pokedex-full').list.map(p => [p.id, p]));
 const modes = data('core-modes-0232');
-const pool = new Map([...read('guide/core-pokemon-pools.md').split('## 池 2：')[0]
-  .matchAll(/^\| [^|\n]+ \| #(\d+) \| #(\d+) \|/gm)].map(m => [+m[1], +m[2]]));
+// The reserve study predates the current roster. Reconstruct its body keys
+// from the matching archived teams, including ordinary reversible Megas.
+const pool = new Map([...modes.underground, ...modes.boss, ...modes.factory].map(id => {
+  const mon = dex[id];
+  return [id, mon.formEn?.startsWith('Mega') && !mon.legendary && !mon.mythical ? mon.num : id];
+}));
 const a = new Set(modes.underground.map(id => pool.get(id)));
 const b = new Set(modes.boss.map(id => pool.get(id)));
 const c = new Set(modes.factory.map(id => pool.get(id)));

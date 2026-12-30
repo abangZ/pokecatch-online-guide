@@ -612,6 +612,8 @@ if (v7) {
       } else if (act.kind === 'rank') {
         check(owned.has(act.id) && lv100.has(act.id), `${label} ranks Pokémon ${act.id} before it is owned and Lv.100`);
         const curR = monRank.get(act.id) ?? 0;
+        if (simulation) check(act.toRank === curR + 1 && act.rawCount === 1,
+          `${label} must keep individual rank payments and re-levels`);
         check(act.fromRank === curR && act.toRank > curR && act.toRank <= 5,
           `${label} rank transition R${act.fromRank}→R${act.toRank} mismatches replayed R${curR}`);
         monRank.set(act.id, act.toRank);

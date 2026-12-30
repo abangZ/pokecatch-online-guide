@@ -31,31 +31,35 @@ npm run build
 
 构建输出位于 `docs/.vitepress/dist/`。默认使用仓库里的游戏版本。若要指向本地引擎，显式指定 `LOCAL_GAME_CACHE_DIR`。仅在具备完整模拟数据时使用 `npm run sync` 或 `npm run build:full`，它们会重新生成数据。
 
-核心名单由上游 `corePools.data.ts` 提供，实测分数在 `corePriority.ts` 中按成员编号关联。书签和助手共用 `shared/box-export.mjs`，调整字段后需重新构建助手。
+核心名单与终局阵容取自 `core-endgame.json` 和 `underground-core.json`。`corePools.data.ts` 在构建时核对中文分池表的形态与计数键，`corePriority.ts` 按成员编号关联实测分数。异色捕获另查历史档案，选练的月亮伊布不占核心名额。书签和助手共用 `shared/box-export.mjs`，调整字段后需重新构建助手。
 
-## 重算核心评分和养成路线
+## 核心评分、养成路线和地下十队
 
-依赖上层工作区的 `sim/`、Node.js 24、Git、curl 和本仓库的历史提交 `334e7b2`。从本目录执行。独立下载本站时可直接使用已生成的 JSON 构建，无需下载游戏包。
+站点仓库只保存可发布的阵容、分数与路线。独立克隆后可直接检查三组数据，构建无需游戏下载或存档。
 
 ```bash
-cd ..
-node sim/fetch.mjs
-node sim/fetch.mjs --core
-node --test sim/check.test.mjs
-node sim/core-priority.mjs --core
-node sim/run.mjs
-node --test sim/core-priority.test.mjs sim/route.test.mjs
-node sim/validate.mjs --quick
-cd pokecatch-online-guide
+node --test scripts/core-endgame.test.mjs scripts/core-training.test.mjs scripts/underground-reserves.test.mjs
 node scripts/validate-growth-route.mjs
 npm run build
 ```
 
-核心评分沿用 v0.6.232 的 96 个养成个体，比较满级非异色从裸 R0 到 R5 主攻口味 +20% 的收益。地下逐队覆盖 12 种洞窟，工厂覆盖 18 种属性，方块覆盖 16 位首领。三项均可选择裸 R0 或满味 R5 队友，精英 I–V 保持同阶队友。默认按平均增量评分，稳健评分另扣 1.96 倍配对标准误。另一个标签页保留原站的 8 + 4 阵容及其实测范围。
+v0.6.354 的 96 个计数键包括 72 个终局成员、12 个出战前置、12 个持有前置。普通 Mega 与本体共用进度。坦克臭鼬和暴雪王只用于精英队。保留旧 `core-modes-0232.json` 供历史地下替补研究复核。8 + 4 起步方案、动态借位推荐和我的 Box 各自独立。
 
-路线从通关卡洛斯、持有两枚剧情超级石和 44 只满级非异色裸 R0 个体开始，各项资源从零记录。假定已开 4 槽，未计开槽成本。3 槽和 4 槽每天都是 10 趟，按实际出现的洞窟选用未派遣的队伍。真碎片、晶洞和一次性奖励按实结算。12 份主线和 4 份全收集模拟分别从头重放。每场首通及对应普通捕获战独立复测 1,000 场，要求战斗胜率的 95% Wilson 下限至少为 60%。捕获另行判定。
+- **评分** 固定阵容、站位和种子，将满级普通色从 R0 无口味练到 R5、主攻口味 +20%。地下十队从 150 层起步，覆盖 12 种洞窟。工厂覆盖 18 种属性，方块覆盖 16 位首领。三项可选 R0 或满练 R5 队友。精英按 63 种首领形态、I–V 阶分别计入，队友始终满练 R5。默认使用平均增量，稳健分另扣 1.96 倍配对标准误。
+- **地下** `underground-core.json` 的 `teams` 按 A–J 排列，`order` 为各洞窟优先使用的队号，从 0 开始。按坑位顺序选择未派过的第一队，四坑分 4、4、2 趟。日均值取自两批合计 384 个模拟日的实际派遣和收取，真碎片与等效碎片分列。
+- **路线** 通关卡洛斯、持有两枚剧情超级石和 44 只满级普通色裸 R0 成员起步，初始资源为零。已开 4 槽，未计开槽费用。每章使用当时持有的队员，从第 1 层起步。第 7 章打完 30 场精英联盟，第 8 章投入 57 颗进阶石并补满四只的主攻口味。首通及对应普通捕获战分别复测 1,000 场，要求战斗胜率的 95% Wilson 下限至少为 60%。捕获另判。另用 12 份主线和 4 份收集全部解锁形态的模拟存档核账。
 
-游戏包、合成存档和逐场流水只保存在上层缓存。用 `node sim/validate.mjs --all` 可在上层工作区重新计算战斗样本、章节收益、养成顺序对照和全部存档。
+在完整工作区复算已定稿的 v0.6.354 阵容，需要上层的 `sim/` 与 `sim/four/`、Node.js 24、Python 3、两个经指纹核验的本地游戏包缓存和本站历史提交 `334e7b2`。从本站目录执行以下命令。旧版脚本默认使用 v0.6.232 的名单，运行前用 `setup.py` 在缓存目录准备四换版计算脚本。游戏包、存档和逐场流水留在上层缓存。升级游戏版本时先重新核对全图鉴及派遣策略。
+
+```bash
+cd ..
+python3 sim/four/setup.py
+SIM=cache/four/final/sim
+node "$SIM/core-priority.mjs" --core
+node "$SIM/run.mjs"
+node --test "$SIM/check.test.mjs" "$SIM/core-priority.test.mjs" "$SIM/route.test.mjs"
+node "$SIM/validate.mjs" --quick
+```
 
 ## 更新每日异色团体战池子
 
