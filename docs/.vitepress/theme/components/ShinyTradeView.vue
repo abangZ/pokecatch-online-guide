@@ -4,6 +4,7 @@ let lastFilters;
 </script>
 
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { withBase } from 'vitepress';
 import dex from '../../data/pokedex-full.json';
@@ -108,9 +109,9 @@ async function choose(index) {
 // A route can pass through a different region or an already registered species.
 function stepCredit(route, step) {
   const home = byId.get(step.id).region;
-  if (route.added.includes(step.id)) return regionName(home) + ' +1';
+  if (route.added.includes(baseId(step.id))) return regionName(home) + ' +1';
   if (region.value !== all && home !== region.value.key) return regionName(home);
-  return known.value.has(step.id) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
+  return known.value.has(baseId(step.id)) ? t('已登记', 'Registered') : t('不计入', 'Not counted');
 }
 // Match both “Unown (B)” and “Unown B”, then mark the species only once.
 const searchText = value => value.toLowerCase().replace(/[()（）\s]/g, '');
@@ -136,6 +137,11 @@ function toggle(id) {
   writeDexStorage(shinyKey, value);
   saved.value = readDexStorage(shinyKey) === value;
 }
+function refreshManual(event) {
+  if (event.key !== shinyKey && event.key !== null) return;
+  manual.value = readShinies(readDexStorage(shinyKey));
+  saved.value = true;
+}
 watch([regionIndex, tier, known], () => {
   resetPicks();
   query.value = '';
@@ -147,6 +153,7 @@ onMounted(() => {
     tier.value = lastFilters.tier;
   }
   manual.value = readShinies(readDexStorage(shinyKey));
+  window.addEventListener('storage', refreshManual);
   const choice = readDexStorage(shinySourceKey);
   if (choice === 'manual' || choice === 'box') source.value = choice;
   else if (manual.value.size) source.value = 'manual';
@@ -157,6 +164,7 @@ onMounted(() => {
   }, { immediate: true });
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('storage', refreshManual);
   lastFilters = { region: regionIndex.value, tier: tier.value, fromBox: fromBox.value };
 });
 </script>
@@ -182,13 +190,15 @@ onBeforeUnmount(() => {
       </div>
       <button v-if="known" ref="editButton" class="edit" :aria-expanded="editing" @click="toggleEditor">
         <template v-if="editing">{{ t('完成', 'Done') }}</template>
-        <template v-else>{{ fromBox ? t('查看', 'View') : t('勾选', 'Edit') }}<span>{{ t('已有异色', ' Shiny Dex') }}</span></template>
+        <template v-else>{{ fromBox ? t('查看', 'View') : t('勾选', 'Edit') }}<span>{{ t('异色登记', ' Shiny Dex') }}</span></template>
       </button>
     </div>
 
     <div v-if="fromBox" class="source-note" role="status">
       <template v-if="known">
-        {{ t(`六区已登记 ${known.size} 种异色（只读）。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only). After in-game changes,`) }}
+        <strong>{{ t(`已导入 ${box.mons.length} 只`, `${box.mons.length} Pokémon imported`) }}</strong>
+        <BoxBookmarkVersion :box="box" />
+        {{ t(`六区异色登记 ${known.size} 种（只读），含曾持有的异色。游戏有新进度时请`, `Shiny Dex · ${known.size} species (read-only), including past registrations. After in-game changes,`) }}
         <a :href="boxPath">{{ t('重新导入 Box', 'reimport My Box') }} →</a>
       </template>
       <template v-else>
@@ -200,7 +210,7 @@ onBeforeUnmount(() => {
 
     <div v-if="editing && known" class="editor pc-panel" @keydown.esc="toggleEditor">
       <div class="line">
-        <strong>{{ t(`${area}已有异色`, `${area} Shinies`) }} · {{ count }}/{{ region.ids.length }}</strong>
+        <strong>{{ t(`${area}异色登记`, `${area} Shiny Dex`) }} · {{ count }}/{{ region.ids.length }}</strong>
         <input ref="search" v-model="query" type="search" class="pc-input" :aria-label="t('查找异色', 'Find Shiny')"
           :placeholder="t('名称或编号', 'Name or number')" />
       </div>
@@ -236,12 +246,16 @@ onBeforeUnmount(() => {
               <button class="mon" @click="openQuickDex(step.id)">
                 <img :src="pokemonSpriteUrl(step.id)" alt="" width="88" height="88" />
                 <span>{{ name(step.id) }}</span>
-                <small v-if="region === all || pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(step.id) }">{{ stepCredit(pick, step) }}</small>
+                <small v-if="region === all || pick.gain !== pick.steps.length" :class="{ credited: pick.added.includes(baseId(step.id)) }">{{ stepCredit(pick, step) }}</small>
               </button>
             </template>
           </div>
           <div class="requirements">
-            <span>{{ t('先登记目标形态或本体的普通色，再用同档异色交换。', 'Register the regular target form or its base first. Offer a Shiny of the same rarity.') }}</span>
+            <span v-if="baseId(pick.id) === 201">{{ pick.id === 201
+              ? t('普通档选 A。', 'Request A in the Common tier.')
+              : t('罕见档可选 B–Z、! 或 ?，任一字形都计入未知图腾。', 'For Uncommon, request B–Z, ! or ?. Any letter counts toward Unown.') }}</span>
+            <span v-else>{{ t('用同档异色交换，无需先登记普通色。', 'Offer a Shiny of the same rarity. No regular Dex entry needed.') }}</span>
+            <span v-if="pick.steps[1]?.arrival">{{ t('自动进化成功时，前后两种都登记，只留下进化后的个体。', 'If it evolves on arrival, both species register. You keep only the evolution.') }}</span>
             <div class="terms">
               <span>{{ t('手续费', 'Fee') }} <b>{{ terms[pick.tier].fee }} ₽</b> {{ t('（地区倍率 ×1）', '(region ×1)') }}</span>
               <span>{{ t('本档日限', 'Daily limit') }} <b>{{ terms[pick.tier].quota }}</b>{{ t(' 次', '') }}</span>
@@ -250,8 +264,10 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <div v-else class="empty">
-        {{ count === region.ids.length ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`)
-          : t('这一档没有可补的图鉴，试试其他稀有度。', 'No new entries in this tier. Try another rarity.') }}
+        {{ !progress.next ? t(`${area}异色图鉴已集齐`, `${area} Shiny Dex complete`)
+          : region.key === 'kanto' && count === region.total - 1 && !known.has(132)
+            ? t('只差百变怪。它计入图鉴，但异色百变怪无法交换。', 'Only Ditto is missing. It counts toward the Dex, but Shiny Ditto cannot be traded.')
+            : t('这一档没有可补的图鉴，试试其他稀有度。', 'No new entries in this tier. Try another rarity.') }}
       </div>
       <ShinyRegions v-if="region === all" :rows="totals" :gains="pick?.gains ?? {}" @select="regionIndex = $event" />
       <div v-else class="progress">
@@ -273,7 +289,7 @@ onBeforeUnmount(() => {
     <details class="trade-rules">
       <summary>{{ t('挂单限制与进化登记', 'Listing limits and Dex credit') }}</summary>
       <ul>
-        <li>{{ t('先确认双方地区和形态可交换。目标普通色登记过即可，只有其他变体的记录不算。异色百变怪不能交换。', 'Check both regions and forms. You only need its regular Dex entry, even if you no longer own it. Another variant alone does not qualify. Shiny Ditto cannot be traded.') }}</li>
+        <li>{{ t('指定异色无需先登记普通色。请核对双方地区和形态，异色百变怪不能交换。', 'Request a Shiny without registering its regular form first. Check both regions and forms. Shiny Ditto cannot be traded.') }}</li>
         <li>{{ t('挂单预留当日同档 1 次额度。普通档起始 2 次，城都、神奥、卡洛斯冠军徽章各加 1 次。额度按巴黎午夜重置。', 'Each listing reserves one trade in its tier. Common starts at two per day. Johto, Sinnoh and Kalos Champion badges each add one. Limits reset at midnight in Paris.') }}</li>
         <li>{{ t('无人接单时，180 分钟到期退还宝可梦和手续费。主动撤回不退手续费。', 'If no one accepts within 180 minutes, you get the Pokémon and fee back. Withdrawing early costs the fee.') }}</li>
         <li>{{ t('交换触发进化时先登记原种，再登记进化形态。家族容量已满时可能转为经验。分支只计算一条路线，单区模式只计选中地区。', 'Trade evolution registers the original first. A full family can convert a trade to XP. Only one branch counts, limited to the chosen region when filtered.') }}</li>
@@ -307,7 +323,7 @@ onBeforeUnmount(() => {
               <span class="mini-mon" :class="{ start: !j }">
                 <img :src="pokemonSpriteUrl(step.id)" width="64" height="64" alt="" loading="lazy" />
                 <span>{{ name(step.id) }}</span>
-                <small v-if="region === all || option.gain !== option.steps.length" :class="{ credited: option.added.includes(step.id) }">{{ stepCredit(option, step) }}</small>
+                <small v-if="region === all || option.gain !== option.steps.length" :class="{ credited: option.added.includes(baseId(step.id)) }">{{ stepCredit(option, step) }}</small>
               </span>
             </template>
           </span>
@@ -343,6 +359,7 @@ onBeforeUnmount(() => {
 .headline small { display:inline-block; margin-inline-start:5px; }
 .headline small, .edit-note, .checklist small, .terms { color: var(--pc-muted); font-size: 13px; }
 .requirements { border-inline-start: 1px solid var(--pc-border-strong); padding-inline-start: 20px; margin-block: 14px; }
+.requirements > span { display: block; }
 .terms { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
 .terms b { font-size: 15px; color: var(--vp-c-text-1); white-space: nowrap; }
 .trades .edit-note { margin: 8px 0; line-height: 1.5; }

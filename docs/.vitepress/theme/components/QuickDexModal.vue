@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, withBase } from 'vitepress';
 import pokedexFull from '../../data/pokedex-full.json';
 import growth from '../../data/growth-route.json';
-import challengesData from '../../data/legend-challenges.json';
+import { data as challengeBossIds } from '../utils/challengeBossIds.data';
 import metaData from '../../data/meta.json';
 import { getTypeTextColor } from '../utils/typeColor';
 import { backQuickDex, closeQuickDex, openQuickDex, quickDexHistory, quickDexId } from '../utils/quickDex';
@@ -122,9 +122,7 @@ const monHabitats = (p: DexEntry) => (isEn.value ? (p.habitatsEn?.length ? p.hab
 
 const allList = (pokedexFull as { list: DexEntry[] }).list || [];
 const byIdMap = new Map<number, DexEntry>(allList.map((p) => [p.id, p]));
-const challengeBossIdSet = new Set<number>(
-  ((challengesData as unknown as { bosses?: { foeId: number }[] }).bosses || []).map((b) => b.foeId)
-);
+const challengeBossIdSet = new Set(challengeBossIds);
 
 const unownSpeciesIds = new Set((pokedexFull as { dexRules?: { unownSpeciesIds: number[] } }).dexRules?.unownSpeciesIds);
 const dexNameById = (id: number) => {
@@ -195,9 +193,10 @@ const habitatGroups = computed(() => {
 
 const noteText = (note: DexNote) => isEn.value ? note.en : note.zh;
 const changesPlate = computed(() => selectedMon.value?.num === 493 && selectedMon.value.id !== 493);
-const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree'));
+const guideLinks = computed(() => (selectedMon.value?.guideLinks || []).filter(path => path !== '/reference/honey-tree')
+  .map(path => path === '/guide/world-boss' ? '/guide/legendary-challenges?mode=world-boss' : path));
 function guideLabel(path: string) {
-  if (path === '/guide/world-boss') return t('查看世界首领', 'View World Boss');
+  if (path === '/guide/world-boss' || path.includes('mode=world-boss')) return t('查看世界首领', 'View World Boss');
   if (path === '/guide/underground') return t('查看地下通道', 'View Underground');
   return t('查看解密方法', 'View puzzle and quest guide');
 }
@@ -323,41 +322,26 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-watch(
-  () => route.path,
-  () => {
-    closeQuickDex();
-  }
-);
-
-watch(quickDexId, async (id, previous) => {
-  if (id === null) {
-    const target = opener;
-    opener = null;
-    await nextTick();
-    if (target?.isConnected) target.focus({ preventScroll: true });
-    return;
-  }
-  if (previous === null && document.activeElement instanceof HTMLElement) opener = document.activeElement;
+async function focusSheet() {
   await nextTick();
   if (!sheet.value) return;
   sheet.value.scrollTop = 0;
-  if (previous === null || !sheet.value.contains(document.activeElement)) {
+  if (!sheet.value.contains(document.activeElement)) {
     closeButton.value?.focus({ preventScroll: true });
   }
-});
+}
 
+watch(quickDexId, focusSheet);
 onMounted(() => {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   isMounted.value = true;
-  if (typeof window !== 'undefined') {
-    window.addEventListener('keydown', onKeydown);
-  }
+  void focusSheet();
+  window.addEventListener('keydown', onKeydown);
 });
 
 onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', onKeydown);
-  }
+  window.removeEventListener('keydown', onKeydown);
+  if (opener?.isConnected) opener.focus({ preventScroll: true });
 });
 </script>
 
@@ -586,8 +570,8 @@ onUnmounted(() => {
                     <p class="qd-taste-note">
                       {{
                         t(
-                          '彩虹能量方块开启口味后，随机获得 1 项喜欢（+10.0%）和 1 项嫌弃（−20.0%）。喂同味方块，1 颗升到 +10.9%，6 颗升到 +14.9%，16 颗升到 +20.0%。改喂其他口味需 10 颗起步，25 颗封顶。最多 2 项属性获得加成，合计不超过 +20%。',
-                          'A Rainbow Pokéblock rolls one Favorite (+10.0%) and one Disliked stat (−20.0%). Feeding matching blocks gives +10.9% at 1, +14.9% at 6, and +20.0% at 16. Switching flavors takes 10 blocks to start and 25 to cap. Up to two stats can be boosted, for a combined maximum of +20%.'
+                          '彩虹能量方块随机开启 1 项喜欢（+10%）和 1 项嫌弃（−20%）。同味方块喂 1 颗升到 +10.9%，6 颗升到 +14.9%，16 颗升到 +20%。转喂其他非嫌弃口味时，原加成逐步降低，新加成从第 1 颗开始生效。最多同时提升 2 项，合计上限 +20%。',
+                          'A Rainbow Pokéblock rolls one favorite (+10%) and one dislike (−20%). Matching blocks give +10.9% after 1, +14.9% after 6 and +20% after 16. Switching to another allowed flavor lowers the original bonus and raises the new one from the first block. Up to two stats can be boosted, with a combined cap of +20%.'
                         )
                       }}
                     </p>
@@ -653,7 +637,7 @@ onUnmounted(() => {
               <div v-if="selectedMon.winterEgg">
                 {{ tf('连接卡洛斯后，可从圣诞礼物的冬季蛋中获得{name}家族的宝可梦。', 'Once Kalos is linked, a winter egg from Christmas Gifts can give a Pokémon from the {name} family.', { name: dexNameById(selectedMon.winterEgg.familyId) }) }}
               </div>
-              <div v-if="selectedMon.acquisition">{{ noteText(selectedMon.acquisition) }}</div>
+              <div v-if="selectedMon.acquisition" class="qd-acquisition">{{ noteText(selectedMon.acquisition) }}</div>
               <div v-if="selectedMon.tradeInfo">{{ noteText(selectedMon.tradeInfo) }}</div>
               <div v-if="guideLinks.length" class="qd-chips">
                 <a v-for="path in guideLinks" :key="path" :href="withBase(localePath(path))" @click="closeForGuideLink">{{ guideLabel(path) }}</a>
@@ -729,6 +713,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.qd-acquisition { white-space: pre-line; }
 .qd-pop-enter-active,
 .qd-pop-leave-active {
   transition: opacity 0.18s var(--pc-ease);

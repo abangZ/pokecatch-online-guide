@@ -6,30 +6,39 @@ import vue from '@vitejs/plugin-vue';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { nodeSolver, example } from './box-bloc-example.mjs';
-import { lootTable, rewards } from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
+import { blocStageLabel, blocSteps, lootTable, rewards } from '../docs/.vitepress/theme/utils/blocBoxRewards.mjs';
 import { requestContext, orderedTeam } from '../docs/.vitepress/theme/utils/boxTeam/request.mjs';
 import { simulateBatch } from '../docs/.vitepress/theme/utils/winRate.mjs';
+import { blocPublicRequest } from '../docs/.vitepress/theme/utils/blocPublicSimulation.mjs';
+import data from '../docs/.vitepress/data/bloc-boss.json' with { type: 'json' };
 
 const solver = nodeSolver();
-let server, Target, Result;
+let server, Target, Result, Public;
 before(async () => {
-  // Only provide the locale that VitePress normally injects. Render the
-  // actual SFCs and real solver reports, including Pokémon slots and moves.
+  // Supply VitePress and the public page's remembered choices during SSR.
   server = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)), configFile: false,
     server: { middlewareMode: true, watch: null, hmr: false },
     optimizeDeps: { noDiscovery: true }, ssr: { noExternal: ['vitepress'] },
     plugins: [vue(), {
       name: 'bloc-ssr-locale', enforce: 'pre',
-      resolveId(id) { if (id === 'vitepress') return '\0bloc-locale'; },
+      resolveId(id, importer) {
+        if (id === 'vitepress') return '\0bloc-locale';
+        if (importer?.endsWith('/BlocBossView.vue') && id === '../utils/boxTeam/session') return '\0bloc-settings';
+      },
       load(id) {
-        if (id === '\0bloc-locale') return "import {inject} from 'vue';export function useData(){return {lang:inject('lang')}}";
+        if (id === '\0bloc-locale') return "import {inject} from 'vue';export function useData(){return {lang:inject('lang')}};export const withBase=p=>p,useRouter=()=>({})";
+        if (id === '\0bloc-settings') return `import {inject} from 'vue';
+          export function rememberFields(_, fields) {
+            for (const [k, v] of Object.entries(inject('choices'))) fields[k].value = v;
+          }`;
       }
     }]
   });
   const load = async name => (await server.ssrLoadModule('/docs/.vitepress/theme/components/' + name + '.vue')).default;
   Target = await load('BlocBoxTarget');
   Result = await load('BlocBoxResult');
+  Public = await load('BlocBossView');
 });
 after(async () => {
   await solver.close();
@@ -42,6 +51,30 @@ async function solve(q) {
   assert.equal(result.status, 'complete');
   return result;
 }
+
+test('public cards separate each shiny Dex bonus from taste, including before selecting a flavor', async () => {
+  const boss = data.bosses.find(b => b.bossId === 214);
+  for (const lang of ['zh-CN', 'en-US']) {
+    for (const [tierKey, publicFlavor] of [['r5', ''], ['r5', 'def'], ['r0', 'all']]) {
+      const html = await renderToString(createSSRApp(Public).provide('lang', { value: lang })
+        .provide('choices', { selectedBossId: boss.bossId, tierKey, publicFlavor }));
+      const cards = html.split('class="bb-team-10"')[1].split('role="listitem"').slice(1);
+      const { team } = blocPublicRequest(boss, tierKey, publicFlavor || 'all');
+      assert.equal(html.includes('class="team-sim-link"'), !!publicFlavor);
+      assert.doesNotMatch(html, /class="bb-build"[^>]*>[^<]*(图鉴|Dex)/);
+      assert.equal(cards.length, team.length);
+      for (const [i, card] of cards.entries()) {
+        const m = team[i];
+        assert.ok(card.includes('>R' + m.rank + '<') && card.includes('Lv.' + m.level));
+        assert.equal(card.includes('training-dex'),m.shiny);
+        if (!m.shiny) continue;
+        assert.ok(card.includes((lang === 'en-US' ? 'Shiny Dex +' : '异色图鉴 +') + m.shinyBonus + '%'));
+        assert.deepEqual([...card.matchAll(/data-stat="(\w+)"/g)].map(x=>x[1]),[m.taste,m.penalty]);
+        assert.ok(card.includes('+' + m.tastePct + '%') && card.includes('−' + m.penaltyPct + '%'));
+      }
+    }
+  }
+});
 
 test('both languages offer the public boss cards and six manual flavors without a calendar', async () => {
   for(const lang of ['zh-CN','en-US']){
@@ -85,7 +118,7 @@ test('render both real reward distributions and ordered teams in both languages'
     assert.equal(team.length, 10);
     for (const locale of ['zh-CN', 'en-US']) {
       const html = await render(Result, { report }, locale);
-      assert.equal(html.match(/class="ps-avatar-idx"/g).length, 10);
+      assert.equal(html.match(/class="ps-slot-no"/g).length, 10);
       assert.equal(html.match(/data-flavor="/g).length, 5);
       assert.ok(html.includes(String(selected.blocks)) && html.includes(String(selected.rainbow)));
       assert.ok(html.includes(Number((100 * selected.reach[8]).toFixed(2)) + '%'));
@@ -115,12 +148,29 @@ test('a short roster keeps its actual level, rank, color and taste', async () =>
   const html = await render(Result, { report }, 'en-US');
   assert.ok(report.recommended.team.length <= 2);
   assert.match(html, /under ten/);
-  assert.match(html, /Lv.71 · R2/);
-  assert.match(html, /Shiny · Dex/);
-  assert.ok(html.includes('Spicy +17.39% / Dry −20%'));
-  assert.ok((await render(Result, { report })).includes('辣 +17.39% / 涩 −20%'));
+  assert.match(html, />R2<.*?Lv\.71/s);
+  assert.match(html, /Shiny Dex/);
+  assert.match(html, /\+17\.39% Spicy.*?−20% Dry/s);
+  assert.match(await render(Result, { report }), /\+17\.39% 辣.*?−20% 涩/s);
   assert.equal(report.recommended.team.find(m => m.level === 71).up.atk, 19);
   assert.doesNotMatch(html, /slots 4–10/);
+});
+
+test('weekend indices correspond to the game ranks, including intermediate ranks', async () => {
+  const target={id:518,flavor:'all'};
+  const table=lootTable(target);
+  const selected=rewards(table,{n:10000,counts:{13:10000}});
+  const report={target,recommended:{selected,team:[],changes:[]}};
+  const text=await render(Result,{report});
+  assert.match(text,/至少 VI 阶/);
+  assert.doesNotMatch(text,/至少 13 阶/);
+  assert.match(text,/28 普通 · 5 虹色/);
+  assert.match(await render(Result,{report},'en-US'),/≥ Rank VI/);
+  const label=(i,f='all')=>blocStageLabel(blocSteps(f)[i],zh=>zh);
+  assert.deepEqual([1,7,9,13,14,17].map(i=>label(i)),['Lv.70','I+ 阶','II+ 阶','VI 阶','VII 阶','X 阶']);
+  assert.equal(label(13,'atk'),'X 阶');
+  assert.equal(label(9,'atk'),'VI 阶');
+  assert.deepEqual([table[14].blocks,table[14].rainbow],[30,5]);
 });
 
 test('Box taste uses the simulator percentages for full and split boosts in both languages', async () => {
@@ -131,10 +181,10 @@ test('Box taste uses the simulator percentages for full and split boosts in both
   const report = await solve(q);
   const en = await render(Result, { report }, 'en-US');
   const zh = await render(Result, { report });
-  assert.ok(en.includes('Spicy +20% / Dry −20%'));
-  assert.ok(zh.includes('辣 +20% / 涩 −20%'));
-  assert.ok(en.includes('Dry +13% / Sour +3.67% / Sweet −20%'));
-  assert.ok(zh.includes('涩 +13% / 酸 +3.67% / 甜 −20%'));
+  assert.match(en,/\+20% Spicy.*?−20% Dry/s);
+  assert.match(zh,/\+20% 辣.*?−20% 涩/s);
+  assert.match(en,/\+13% Dry.*?\+3\.67% Sour.*?−20% Sweet/s);
+  assert.match(zh,/\+13% 涩.*?\+3\.67% 酸.*?−20% 甜/s);
 });
 
 test('show accepted edits with real paired gains only', async () => {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
-import { flavors, lootTable } from '../utils/blocBoxRewards.mjs';
-import { tasteText } from '../utils/teamSimulation.mjs';
+import { blocStageLabel, blocSteps, flavors, lootTable } from '../utils/blocBoxRewards.mjs';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 import BlocBossPayout from './BlocBossPayout.vue';
-import PokemonSlot from './PokemonSlot.vue';
+import TrainingCard from './TrainingCard.vue';
 
 type Member = {
   id: number; key: string; level: number; rank: number; shiny: boolean; shinyBonus: number;
@@ -35,12 +34,13 @@ const delta = (n: number) => n === 0 ? t('不变', 'unchanged') : (n > 0 ? '+' :
 
 const thresholds = computed(() => {
   const { reach } = stats.value;
+  const steps = blocSteps(props.report.target.flavor);
   const reachedEveryRun = reach.lastIndexOf(1);
   return lootTable(props.report.target)
     .slice(Math.max(1, reachedEveryRun))
     .filter(({ stage }) => reach[stage] > 0 || stage === 1)
     .map(({ stage, blocks, rainbow }) => ({
-      stage, blocks, rainbow, percentage: number(100 * reach[stage]) + '%'
+      stage, label: blocStageLabel(steps[stage], t), blocks, rainbow, percentage: number(100 * reach[stage]) + '%'
     }));
 });
 </script>
@@ -74,14 +74,11 @@ const thresholds = computed(() => {
         'Use the move settings below. Changes per run are included above · Regular {b} · Rainbow {r}',
         { b: delta(stats.blocks - plan.baseline.blocks), r: delta(stats.rainbow - plan.baseline.rainbow) }) }}
     </p>
-    <div class="roster">
-      <div v-for="(m, i) in plan.team" :key="m.key" class="member">
-        <PokemonSlot :slot-no="i + 1" :id="m.id" :name="pokeName(m.id)" :shiny="m.shiny"
-          :caption="'Lv.' + m.level + ' · R' + m.rank" variant="avatar" size="md" />
+    <div class="roster" role="list" :aria-label="t('出战顺序', 'Party order')">
+      <TrainingCard v-for="(m, i) in plan.team" :key="m.key" class="member" role="listitem" compact
+        :slot-no="i + 1" :member="m" :name="pokeName(m.id)">
         <BoxMoveSettings :ban="m.ban" :restore="plan.changes.find(c => c.key === m.key)?.restore" />
-        <span v-if="m.shiny">{{ tf('异色 · 图鉴 +{n}%', 'Shiny · Dex +{n}%', { n: m.shinyBonus }) }}</span>
-        <span v-if="m.h || Object.keys(m.up).length" class="taste">{{ tasteText(m, label) }}</span>
-      </div>
+      </TrainingCard>
     </div>
 
     <div class="section-heading">
@@ -89,7 +86,7 @@ const thresholds = computed(() => {
       <span>{{ t('达到该档时的累计奖励', 'Cumulative rewards at each stage') }}</span>
     </div>
     <div v-for="row in thresholds" :key="row.stage" class="threshold" :data-stage="row.stage">
-      <b>{{ tf('至少 {n} 阶', 'Stage {n}+', { n: row.stage }) }}</b>
+      <b>{{ tf('至少 {label}', '≥ {label}', { label: row.label }) }}</b>
       <span class="bar" aria-hidden="true"><i :style="{ width: row.percentage }"></i></span>
       <strong>{{ row.percentage }}</strong>
       <span class="stage-loot">{{ tf('{b} 普通 · {r} 虹色', '{b} regular · {r} rainbow',
@@ -124,30 +121,16 @@ const thresholds = computed(() => {
 [data-flavor="spa"] i { background: #4a8ee5; }
 [data-flavor="spd"] i { background: #47ad79; }
 [data-flavor="spe"] i { background: #ec77ad; }
-.threshold { display: grid; grid-template-columns: 6em minmax(24px,1fr) 5.5em 11em; align-items: center; gap: 8px; padding: 5px 0; }
+.threshold { display: grid; grid-template-columns: 7em minmax(24px,1fr) 5.5em 11em; align-items: center; gap: 8px; padding: 5px 0; }
 .threshold strong, .stage-loot { text-align: right; }
 .bar, .bar i { height: 7px; border-radius: 10px; }
 .bar { background: var(--keyline); }
 .bar i { display: block; background: var(--accent); }
 .roster { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; }
-.member {
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  padding: 0 4px 8px; background: var(--vp-c-bg-soft); border-radius: 6px;
-}
+.roster .member { background: var(--vp-c-bg-soft); border: 0; }
 .roster:has(.member:nth-child(10)) .member:nth-child(-n+3) {
   background: var(--tint); box-shadow: inset 0 -3px var(--accent);
 }
-.member :deep(.ps-avatar-chip) {
-  width: 100%; min-width: 0; padding: 16px 0 4px; box-shadow: none;
-  border: 0; background: transparent;
-}
-.member :deep(.ps-avatar-idx) {
-  inset: 5px auto auto 1px; background: var(--ink); opacity: 1; color: white;
-  font-size: 13px; border-radius: 4px; min-width: 19px;
-}
-.member :deep(.ps-avatar-name), .member :deep(.ps-avatar-cap) { font-size: 13px; color: var(--vp-c-text-1); }
-.member :deep(.box-move-setting) { max-width: 100%; }
-.member .taste { max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
 @container boss (max-width: 680px) {
   .roster { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .flavors div { flex-direction: column; gap: 2px; }

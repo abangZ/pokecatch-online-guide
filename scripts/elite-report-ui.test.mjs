@@ -21,7 +21,7 @@ before(async()=>{
     plugins:[vue(),{name:'report-page-data',enforce:'pre',
       resolveId(id){if(id==='vitepress'||id.endsWith('Sprites.data'))return '\0'+id;},
       load(id){
-        if(id==='\0vitepress')return "import {inject} from 'vue';export const useData=()=>({lang:inject('lang')})";
+        if(id==='\0vitepress')return "import {inject} from 'vue';export const useData=()=>({lang:inject('lang')}),withBase=s=>s";
         if(id.startsWith('\0')&&id.endsWith('Sprites.data')){
           const path=id.includes('shiny')?new URL('shiny/',sprites):sprites;
           return 'export const data='+JSON.stringify(readdirSync(path).filter(f=>f.endsWith('.png')));
@@ -51,7 +51,9 @@ test('standalone Mewtwo shows damage, survival, four capture metrics and a singl
   const stats=simulate(ordinary);
   const {html,text,cards}=await render(ordinary,{...stats,avgFainted:undefined});
   assert.match(text,/击败率 96.0% 胜 \/ 负 96 \/ 4 场均伤害 19,170 全场平均回合 19.8 平均阵亡 3.55 只/);
-  assert.match(text,/基础捕捉率 1.1765% 单次挑战时间（4×） 1 分 57 秒 期望捕捉挑战次数 88.5 期望捕捉总挑战时间 2 小时 53 分 SETUP 胜场平均回合 [0-9.]+ 伤害范围 18,099–19,316/);
+  // Normal Mewtwo has a 3/255 starting rate. Summing the survival probabilities
+  // with pity from throw 251 gives 82.144996 throws before accounting for losses.
+  assert.match(text,/基础捕捉率 1\.1765% 单次挑战时间（4×） 1 分 57 秒 期望捕捉挑战次数 85\.6 期望捕捉总挑战时间 2 小时 47 分 SETUP 胜场平均回合 [0-9.]+ 伤害范围 18,099–19,316/);
   assert.equal(html.match(/class="capture"/g).length,1);
   assert.match(cards[0],/班基拉斯.*3,795.*SLOT-0.*19.8%.*11.0%/);
   assert.match(cards[1],/耿鬼.*2,260.*SLOT-1.*11.8%.*0.0%/);
@@ -72,8 +74,8 @@ test('Box condition, repeated species and a supplied faint count stay aligned wi
   assert.match(text,/Avg. fainted 0 Base catch rate 1% Time per attempt \(4×\) 10 s Expected attempts to catch 200.0 Expected total battle time to catch 37 min 19 s/);
   assert.doesNotMatch(text,/Boss battles only/);
   assert.match(cards[0],/Tyranitar.*SLOT-0.*80.0%.*70.0%/);
-  assert.doesNotMatch(cards[0],/★/);
-  assert.match(cards[1],/Tyranitar.*★.*SLOT-1.*20.0%.*90.0%/);
+  assert.doesNotMatch(cards[0],/shiny\.svg/);
+  assert.match(cards[1],/Tyranitar.*shiny\.svg.*SLOT-1.*20.0%.*90.0%/);
 });
 
 test('league runs retain total knockouts and final survival, non-captures omit all timing',async()=>{
@@ -99,7 +101,7 @@ test('zero wins, no damage and old scores do not invent time, shares or member d
   assert.match(none.text,/胜场平均回合 —/);
   assert.match(none.text,/伤害范围 0–0 .*伤害占比 0\.0% 存活率 0\.0%/);
   const legacy=await render(q,{n:100,wins:20,rate:.2,avgDamage:7,avgTurns:3,catchRate:3/255});
-  assert.match(legacy.text,/平均阵亡 — .*单次挑战时间（4×） — 期望捕捉挑战次数 425.0 期望捕捉总挑战时间 —/);
+  assert.match(legacy.text,/平均阵亡 — .*单次挑战时间（4×） — 期望捕捉挑战次数 410\.7 期望捕捉总挑战时间 —/);
   assert.match(legacy.text,/此结果缺少队员统计/);
   assert.doesNotMatch(legacy.text,/胜场平均回合/);
   assert.doesNotMatch(legacy.text,/伤害范围|伤害占比|存活率/);

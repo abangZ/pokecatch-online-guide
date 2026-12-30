@@ -10,6 +10,12 @@
 
 全地区模式为每个换入目标选择一条可走的进化路线。先比较新增种数、可升档地区数和单区补齐下一档的最大比例，再比较稀有度和进化条件。各行独立计算，分支不叠加。仅估算图鉴收益，实际挂单、交换额度和进化道具以游戏为准。
 
+## 数据版本与首领参数
+
+本地同步基于上游攻略站 v1.1.0。图鉴与超级进化资料沿用 0.6.351，模拟器基础规则、章节和回放样本沿用 0.6.342。精英 I–V、异色挑战、代欧奇希斯四种形态与传说超级团体战 HP 单独从 0.6.354 提取。来源记录在 `win-targets.json` 的 `challengeSource` 和 `mega-guide.json` 的 `legendHpSource`。旧版实测路线与评分仍按各自数据版本展示。
+
+使用外层项目的离线引擎复核时，在临时目录保留 `sim/fetch.mjs`、`sim/core/engine.mjs` 的目录结构，在该目录运行 `node sim/fetch.mjs`。然后从站点目录运行 `node scripts/sync-challenge-data.mjs /path/to/temp/sim/core/engine.mjs`。脚本要求游戏包指纹与 `elite-full.json` 匹配，并核对基础战斗常量。游戏包和存档均不放入站点仓库。
+
 ## 本地开发
 
 ```bash

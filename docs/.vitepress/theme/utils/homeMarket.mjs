@@ -1,9 +1,21 @@
 export const HOUR = 3_600_000;
 
+// The shared market snapshot rolls out separately from the site's game data.
+const verifiedMarkets = [
+  ['0.6.32', 'd26d21e3d6'],
+  ['0.6.33', '85caf67db8'],
+  ['0.6.332', 'e2057e16bb'],
+  ['0.6.341', '2211e63b0a'],
+  ['0.6.342', '89eb0ac82c'],
+  ['0.6.35', '4683d5b759'],
+  ['0.6.351', 'ab134b0fa7']
+];
+
 // Only expose forecasts from a verified release. Invalid or stale hours never become normal markets.
 export function marketWindow(now, source) {
-  if (!Number.isSafeInteger(now) || now < 0 || source?.TRADE_MARKET_VERSION !== '0.6.32' ||
-      source.TRADE_MARKET_BUILD !== 'd26d21e3d6' || source.TRADE_MARKET_TIERS?.length !== 4) return null;
+  if (!Number.isSafeInteger(now) || now < 0 || source?.TRADE_MARKET_TIERS?.length !== 4 ||
+      !verifiedMarkets.some(([version, build]) =>
+        source.TRADE_MARKET_VERSION === version && source.TRADE_MARKET_BUILD === build)) return null;
   const slots = [];
   for (let i = 0, time = now; i <= 24; i++) {
     let slot;

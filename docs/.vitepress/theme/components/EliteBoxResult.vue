@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useLocale } from '../utils/i18n';
-import { tasteText } from '../utils/teamSimulation.mjs';
+import TrainingRow from './TrainingRow.vue';
 import EliteBattleReport from './EliteBattleReport.vue';
 import BoxMoveSettings from './BoxMoveSettings.vue';
 import BoxSwitchState from './BoxSwitchState.vue';
@@ -9,18 +9,18 @@ import BoxSwitchState from './BoxSwitchState.vue';
 type Plan = {
   order:string[]; opening:string[]; openingSlots?:number;
   changes:{key:string; restore?:string[]}[];
-  selected:{n:number; wins:number};
+  selected:{n:number; wins:number;rate:number};
+  loan?:Member & {key:string};
 };
 type Member = {id:number; level:number; rank:number; shiny:boolean; shinyBonus:number; ban:string[]};
 const props=defineProps<{
-  report:{plans:Plan[]; revision:number|string}; revision:number|string;
+  report:{plans:Plan[]; revision:number|string;guest?:{used:boolean}}; revision:number|string;
+  teamIndex?:number;
   simulation:{team:Member[]; autoSwitch:boolean; seed:number};
 }>();
-const {t,pokeName}=useLocale();
-const plan=computed(()=>props.report.revision===props.revision?props.report.plans[0]:null);
+const {t}=useLocale();
+const plan=computed(()=>props.report.revision===props.revision?props.report.plans[props.teamIndex??0]:null);
 const score=computed(()=>plan.value?.selected);
-const statName=(key:string)=>({atk:t('物攻','Atk'),spa:t('特攻','SpA'),def:t('物防','Def'),
-  spd:t('特防','SpD'),spe:t('速度','Spe')}[key]);
 // Use the very same team that the simulator receives, including accepted
 // changes. Automatic openers do not reorder the player's formation.
 const lineup=computed(()=>{
@@ -28,7 +28,7 @@ const lineup=computed(()=>{
   if(!p)return [];
   const leads=p.opening.slice(0,p.openingSlots??0);
   return props.simulation.team.map((member,i)=>({
-    member,lead:leads.includes(p.order[i]),taste:tasteText(member,statName),
+    member,guest:p.order[i]===p.loan?.key,lead:leads.includes(p.order[i]),
     restore:p.changes.find(change=>change.key===p.order[i])?.restore
   }));
 });
@@ -37,22 +37,23 @@ const lineup=computed(()=>{
 <template>
   <section v-if="plan && score" class="eb-result" data-elite-result>
     <header>
-      <strong>{{ score.wins ? t('推荐编队','Recommended team') : t('本次尝试','Team tested') }}</strong>
+      <strong>{{ score.wins ? t('推荐编队','Recommended team') : t('本次尝试','Team tested') }}{{ teamIndex==null?'':' '+String(teamIndex+1).padStart(2,'0') }}</strong>
       <BoxSwitchState :enabled="simulation.autoSwitch" />
       <b class="samples">{{ score.n.toLocaleString('en-US') }} {{ t('场','trials') }}</b>
     </header>
     <p v-if="!score.wins" class="eb-warning" data-elite-zero>
       {{ t('本次模拟未获胜，请尝试较低难度或调整队伍。','No wins in this sample. Try an easier difficulty or a different team.') }}
     </p>
-    <EliteBattleReport :condition="simulation" :stats="score" :team="simulation.team" data-elite-input>
+    <EliteBattleReport :condition="simulation" :stats="score" :team="simulation.team"
+      :guest-index="lineup.findIndex(row => row.guest)" data-elite-input>
       <template #setup>
         <details class="used">
           <summary>{{ t('核对出战配置','Check battle setup') }}</summary>
           <div>{{ t('种子','Seed') }} {{ simulation.seed }}</div>
-          <div v-for="({member,taste},i) in lineup" :key="i">
-            {{ i+1 }}. {{ pokeName(member.id) }}{{ member.shiny?' ★':'' }} · Lv.{{ member.level }} · R{{ member.rank }}<template v-if="member.shiny"> · {{ t('图鉴','Dex') }} +{{ member.shinyBonus }}%</template><template v-if="taste"> · {{ taste }}</template>
+          <TrainingRow v-for="({member,guest},i) in lineup" :key="i" :member="member" :guest="guest">
+            <template #sprite><b class="eb-position">{{ i+1 }}</b></template>
             <BoxMoveSettings :ban="member.ban" />
-          </div>
+          </TrainingRow>
         </details>
       </template>
       <template #member="{ i }">
@@ -60,7 +61,6 @@ const lineup=computed(()=>{
           <div class="eb-build">
             <b class="eb-position" :aria-label="t('编队位置 ','Party slot ')+(i+1)">{{ i+1 }}</b>
             <b v-if="lineup[i].lead" class="eb-lead">{{ t('首发','Lead') }}</b>
-            <span>Lv.{{ lineup[i].member.level }} · R{{ lineup[i].member.rank }}<template v-if="lineup[i].member.shiny"> · {{ t('图鉴','Dex') }} +{{ lineup[i].member.shinyBonus }}%</template></span>
           </div>
           <BoxMoveSettings :ban="lineup[i].member.ban" :restore="lineup[i].restore" />
         </div>

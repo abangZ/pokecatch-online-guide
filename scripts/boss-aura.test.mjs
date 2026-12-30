@@ -86,11 +86,28 @@ test('Official build: cross-check Adventure.rankAura, Game.rankOf, Game.teamMons
     }
     assert.equal(c.ELITE.CHROMA.CATCH, rules.normalCaptureChance);
     const kyogre = g.LegendZones.eliteKnobs(73821, 73821, 1, false);
-    assert.deepEqual([kyogre.hp, kyogre.power], [4.5, .71]);
+    const revisedKyogre = ['85caf67db8', 'e2057e16bb', '2211e63b0a', '89eb0ac82c', 'ab134b0fa7'].includes(reference.build);
+    const expected = revisedKyogre ? rules.primalKyogre : { hp: 4.5, power: .71 };
+    // The map stores 3.9. The Elite calculation retains its unrounded product.
+    assert.ok(Math.abs(kyogre.hp - expected.hp) < 1e-12);
+    assert.equal(kyogre.power, expected.power);
+    if (revisedKyogre) {
+      const zone = g.LegendZones.get(73821);
+      assert.deepEqual([zone.hp, zone.power], [expected.hp, expected.power]);
+      assert.deepEqual({ ...zone.weatherDamage }, { water: 1.1, fire: .9, grass: .75 });
+    }
+    if (['89eb0ac82c', 'ab134b0fa7'].includes(reference.build)) {
+      assert.deepEqual([c.ELITE.BASE.hp, c.ELITE.BASE.power], [6, 1]);
+      for (const tier of c.ELITE.TIERS) {
+        assert.deepEqual({ ...g.LegendZones.eliteKnobs(73821, 73821, tier, false) }, { hp: 6 * .65, power: .64 });
+      }
+      assert.deepEqual({ ...g.LegendZones.eliteKnobs(73821, 73821, 5, true) },
+        { hp: 6 * .65 * .8, power: .64 * .96 });
+    }
     const r5 = preset(6, 0);
     for (const mode of separateNormalCapture ? ['catch', 'megaElite'] : ['megaElite']) {
       const battle = evaluate(r5, mode, 1);
-      assert.deepEqual([battle.hp * kyogre.hp, battle.damage * kyogre.power], [4.5, .71]);
+      assert.deepEqual([battle.hp * kyogre.hp, battle.damage * kyogre.power], [kyogre.hp, kyogre.power]);
     }
     const gyarados = Object.entries(g.MegaChapters.RAIDS).find(([, raid]) => raid.mega === 71301 || g.FORMS.baseOf(raid.mega) === 130);
     assert.ok(gyarados, 'Missing Mega Gyarados chapter');

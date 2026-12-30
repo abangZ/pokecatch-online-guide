@@ -9,27 +9,32 @@ import {example,nodeSolver} from './box-factory-example.mjs';
 import {moveOptions} from '../docs/.vitepress/theme/utils/boxTeam/party.mjs';
 import {simulateBatch} from '../docs/.vitepress/theme/utils/winRate.mjs';
 import {summarize} from '../docs/.vitepress/theme/utils/boxTeam/statistics.mjs';
+import {candyGuide} from '../docs/.vitepress/theme/utils/candySimulation.mjs';
+import {fixture,historical} from './candy-guide-fixture.mjs';
 import db from '../docs/.vitepress/data/win-rules.json' with {type:'json'};
-import guide from '../docs/.vitepress/data/candy-guide.json' with {type:'json'};
+import guide from '../docs/.vitepress/data/candy-guide-f43.json' with {type:'json'};
 import dex from '../docs/.vitepress/data/pokemon-index.json' with {type:'json'};
 
-let server,Report,Settings,Payout;
+let server,Report,Settings,Payout,Types;
 const solver=nodeSolver();
 before(async()=>{
-  // Only the document locale comes from the test harness. Pass complete
+  // Only the VitePress page and router come from the test harness. Pass complete
   // production Box results directly into the real Vue components.
   server=await createServer({
     root:fileURLToPath(new URL('..',import.meta.url)),
-    configFile:false,ssr:{noExternal:['vitepress']},server:{middlewareMode:true,hmr:false,watch:null},
+    configFile:false,ssr:{noExternal:['vitepress']},server:{middlewareMode:true,hmr:false,ws:false,watch:null},
     optimizeDeps:{noDiscovery:true},plugins:[vue(),{
       name:'factory-locale', enforce:'pre',
       resolveId(id){if(id==='vitepress')return '\0factory-locale';},
-      load(id){if(id==='\0factory-locale')return "import {inject} from 'vue';export function useData(){return inject('page')}";}
+      load(id){
+        if(id==='\0factory-locale')return "import {inject} from 'vue';export const useData=()=>inject('page'),withBase=x=>x,useRouter=()=>({});";
+      }
     }]
   });
   const load=async name=>(await server.ssrLoadModule('/docs/.vitepress/theme/components/'+name+'.vue')).default;
   Report=await load('CandyBoxResult');
   Settings=await load('CandyBoxSettings');
+  Types=await load('CandyFactoryTypes');
   Payout=await load('CandyFactoryPayout');
 });
 after(async()=>{await solver.close();await server?.close();});
@@ -49,7 +54,7 @@ test('only the theme needs input, including for a new run after an active one',a
     assert.equal(change.context.simulation,true);
     assert.match(html,/通关卡洛斯联盟后的对手池/);
     assert.match(html,/data-candy="type"/);
-    assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input/);
+    assert.doesNotMatch(html,/data-candy="(entry|time|date|assume)"|<input|<select|aria-pressed="true"/);
     const busy=await render(Settings,{box,selection:{theme:'water'},onChange},'en-US');
     assert.equal(change.target.type,'water');
     assert.equal(change.target.fromFloor,1);
@@ -62,30 +67,128 @@ test('only the theme needs input, including for a new run after an active one',a
   }
 });
 
-test('the theme survives remount while the date is automatic',async()=>{
+test('both sources offer the same 18 type buttons, only public teams show average floors',async()=>{
+  for(const lang of ['zh-CN','en-US']){
+    const box=await render(Settings,{box:example().box,selection:{theme:'water'}},lang);
+    const buttons=html=>[...html.matchAll(/<button [^>]*data-type="([^"]+)" aria-pressed="([^"]+)"[^>]*>(.*?)<\/button>/g)]
+      .map(([,type,pressed,body])=>[type,pressed,body.match(/<span class="cf-type-name">(.*?)<\/span>/)[1]]);
+    const personal=buttons(box);
+    assert.deepEqual(personal.map(([key])=>key),guide.types.map(row=>row.type));
+    assert.equal(new Set(personal.map(([, ,name])=>name.match(/<path d="([^"]+)"/)[1])).size,18);
+    assert.deepEqual(personal.filter(([,pressed])=>pressed==='true').map(([key])=>key),['water']);
+    assert(box.includes(lang==='zh-CN'?'请选择游戏内显示的属性':'Select the type shown in game'));
+    assert.doesNotMatch(box,/cf-floor|factory-yield|<select|<img/);
+    const html=await render(Types,{modelValue:'water',results:candyGuide(guide),historical:candyGuide(guide).water.historical},lang);
+    assert.deepEqual(buttons(html),personal);
+    assert.deepEqual([...html.matchAll(/class="cf-floor">([\d.]+)/g)].map(m=>Number(m[1])),
+      guide.types.map(row=>Number(row.r5.avg.toFixed(2))));
+    const partial=await render(Types,{modelValue:'grass',results:candyGuide(fixture())},lang);
+    assert.equal(buttons(partial).length,18);
+    assert.equal([...partial.matchAll(/待验证|Pending/g)].length,17);
+  }
+});
+
+test('public factory cards include both flavor effects, displayed team order and source',async()=>{
+  const {default:Factory}=await server.ssrLoadModule('/docs/.vitepress/theme/components/CandyFactoryView.vue');
+  for(const lang of ['zh-CN','en-US']){
+    const html=await render(Factory,{},lang);
+    const en=lang==='en-US';
+    assert.doesNotMatch(html,/R0|裸 R0|Bare R0|Candy Factory build|糖果工厂练度/);
+    const grass=candyGuide(guide).grass;
+    assert(html.includes('v'+grass.sample.version)&&html.includes('v'+grass.rewardVersion));
+    assert(html.includes(grass.historical ? (en?'Two-run daily estimate':'每日两趟估算')
+      : (en?'Daily average over two runs':'每日两趟平均实收')));
+    assert(html.includes(en?'Auto-switch on':'自动替换开'));
+    assert.match(html,/team-sim-link/);
+    assert(html.includes('v0.6.342') && html.includes('v0.6.35'));
+    assert(html.includes(en?'a separate run':'另算单趟'));
+    assert(html.includes('202,500') && html.includes('810,000'));
+    const cards=html.split('class="cf-lineup"')[1].split('role="listitem"').slice(1);
+    assert.equal(cards.length,6);
+    for(const [i,m] of candyGuide(guide).grass.team.entries()){
+      assert(cards[i].includes('Lv.100')&&cards[i].includes('>R5<'));
+      assert(cards[i].includes('class="ps-slot-no">'+(i+1)+'</span>'));
+      assert(cards[i].includes(dex[m.id][en?'nameEn':'nameZh']));
+      assert(cards[i].includes((en?'Shiny Dex':'异色图鉴')+' +20%'));
+      assert(cards[i].includes('+20%')&&cards[i].includes('−20%'));
+    }
+  }
+});
+
+test('public factory renders a synthetic partial export and blocks a mismatched model',async t=>{
+  // Change only Vite's isolated in-memory test module and put it back after rendering.
+  const {default:table}=await server.ssrLoadModule('/docs/.vitepress/data/candy-guide-f43.json');
+  const {default:Factory}=await server.ssrLoadModule('/docs/.vitepress/theme/components/CandyFactoryView.vue');
+  const snapshot={...table};
+  t.after(()=>{delete table.appSha;Object.assign(table,snapshot);});
+  Object.assign(table,fixture());
+  for(const lang of ['zh-CN','en-US']){
+    const html=await render(Factory,{},lang);
+    assert.match(html,/>R4<.*?Lv\.99/);
+    assert.match(html,/17.125%/);
+    assert.match(html,/9.25%/);
+    assert.match(html,/9.01%/);
+    assert.match(html,/183,300,000 XP/);
+    assert.match(html,/95 ?(层|F) <strong>75%/);
+    assert(html.includes(lang==='en-US'?'Auto-switch off':'自动替换关'));
+    assert(html.includes(lang==='en-US'?'Disable Overheat':'禁用 过热'));
+    assert.match(html,/team-sim-link/);
+    assert.doesNotMatch(html,/0.6.232|0.6.245/);
+  }
+  table.appSha='0'.repeat(64);
+  const mismatch=await render(Factory,{});
+  assert.match(mismatch,/暂不可带队/);
+  assert.doesNotMatch(mismatch,/team-sim-link/);
+  table.types=[];
+  const empty=await render(Factory,{});
+  assert.match(empty,/还在验证中/);
+  assert.doesNotMatch(empty,/team-sim-link|factory-yield|cf-copy/);
+});
+
+test('a type selection cannot override a fully unavailable Box',async()=>{
+  const box=example().box;
+  box.mons.forEach(m=>{m.away=true;});
+  let change;
+  const html=await render(Settings,{box,selection:{theme:'water'},onChange:v=>{change=v;}});
+  assert.equal(change.target,null);
+  assert.match(html,/没有可用成员/);
+});
+
+test('legacy theme survives remount, a stamped selection expires on the next Paris day',async()=>{
   let change,restored;
   await render(Settings,{box:example().box,selection:{theme:'water',date:'2000-01-01'},
     onChange:v=>{change=v;},onSelection:v=>{restored=v;}});
-  assert.deepEqual(restored,{theme:'water'});
+  assert.deepEqual(restored,{theme:'water',selectedOn:change.target.date});
   assert.equal(change.target.type,restored.theme);
   assert.notEqual(change.target.date,'2000-01-01');
+  await render(Settings,{box:example().box,selection:restored,onChange:v=>{change=v;}});
+  assert.equal(change.target.type,'water');
+  const expired=await render(Settings,{box:example().box,selection:{...restored,selectedOn:'2000-01-01'},
+    onChange:v=>{change=v;}});
+  assert.equal(change.target,null);
+  assert.doesNotMatch(expired,/aria-pressed="true"/);
 });
 
-test('public estimates use the selected team, per-run amounts and its own sample size',async()=>{
-  for(const [type,tier,runs,rare,mean] of [['water','r0',6,'20','62.8'],['water','r5',6,'28.33','90.5'],['dark','r5',12,'27.08','89.58']]){
-    const team=guide.types.find(row=>row.type===type)[tier];
-    const html=await render(Payout,{candy:team.perRun,floors:team.avg,runs:team.sample?.trials??guide.trials,historical:true});
-    assert(html.includes('历史估算 · '+runs+' 场'));
+test('public estimates use the selected two-run totals and own sample size',async()=>{
+  for(const [type,runs,rare,mean] of [['water',6,'56.67','90.5'],['dark',12,'54.17','89.58']]){
+    const team=candyGuide(historical)[type];
+    const html=await render(Payout,{candy:team.daily2,floors:team.avg,runs:team.sample.trials,historical:true});
+    assert(html.includes('历史样本 · '+runs+' 趟'));
     assert(html.includes('data-reward="rare">'+rare+'</strong>颗'));
     assert(html.includes('<strong>'+mean+'</strong>层'));
   }
+  const sample=candyGuide(fixture()).grass;
+  const html=await render(Payout,{candy:sample.daily2,floors:sample.avg,runs:sample.sample.trials,days:sample.sample.days});
+  assert.match(html,/每日两趟平均实收/);
+  assert.match(html,/30 天 · 60 趟/);
+  assert.doesNotMatch(html,/历史|模拟/);
 });
 
 test('both water dates and switches show one input order with the actual move settings and payout',async()=>{
   for(const date of ['2026-12-25','2027-02-17'])for(const auto of [true,false]){
     const q=example(date,auto);
-    const {r0,r5}=guide.types.find(x=>x.type==='water');
-    assert([r0,r5].every(x=>x.ids.some(id=>!q.box.mons.some(m=>m.id===id))));
+    const {r5}=guide.types.find(x=>x.type==='water');
+    assert(r5.ids.some(id=>!q.box.mons.some(m=>m.id===id)));
     const report=await solver.start(q).result;
     assert.equal(report.status,'complete');
     const {team,selected,condition}=report.recommendation;
@@ -96,10 +199,11 @@ test('both water dates and switches show one input order with the actual move se
     assert(en.includes('data-switch="'+(auto?'on':'off')+'"'));
     assert(en.includes(selected.n+' simulated runs'));
     assert.doesNotMatch(en,/Bench in party order|Reserve order|orders tested|verification runs| · (Day|Night)\b/);
-    const members=[...en.matchAll(/role="listitem"[^>]*>(.*?)<\/div>/g)].map(match=>match[1]);
+    const members=en.split('role="listitem"').slice(1);
     assert.equal(members.length,team.length);
     for(const [i,mon] of team.entries()){
-      assert(members[i].includes('class="ps-avatar-idx">'+(i+1)+'</span>'));
+      assert(members[i].includes('class="ps-slot-no">'+(i+1)+'</span>'));
+      assert(members[i].includes('>R'+mon.rank+'<') && members[i].includes('Lv.'+mon.level));
       assert(members[i].includes(dex[mon.id].nameEn));
       assert.equal(members[i].includes('data-action="disable"'),mon.ban.length>0);
       if(mon.id===103)assert(members[i].includes('Disable Leaf Storm'));

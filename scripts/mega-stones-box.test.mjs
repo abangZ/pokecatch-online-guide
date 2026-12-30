@@ -15,7 +15,8 @@ test('legacy Box is unknown, all 84 regular stone slots survive portable export 
   const raw=save({g,s:{...g,secret:[1,0]},seen:['private'],qb:{private:3}});
   const portable=pickBox(raw);
   assert.doesNotMatch(JSON.stringify(portable),/secret|private/);
-  assert.deepEqual(parse(portable),parse(raw));
+  assert.equal(parse(portable).boxSource,undefined);
+  assert.deepEqual({...parse(portable),boxSource:'save'},parse(raw));
   const {mons,...rest}=raw;
   const packed={...rest,fmt:2,mz:{m:[[1,1,1,0,0,0,0,{}]]}};
   const rows=analyze({pokecatch:1,save:packed});

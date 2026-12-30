@@ -4,8 +4,6 @@ import { useRoute } from 'vitepress';
 import chaptersData from '../../data/chapters.json';
 import { useLocale } from '../utils/i18n';
 import {
-  candyTier,
-  candySource,
   casinoTab,
   challengeRegion,
   DEX_REGIONS,
@@ -24,7 +22,6 @@ import {
   typeDim,
   undergroundTheme,
   undergroundGuideMode,
-  worldBossPhase,
   type PriorityDimKey,
   type PriorityTopN,
   type MegaTabKey,
@@ -61,8 +58,6 @@ const pageKind = computed(() => {
   const p = path.value;
   if (p.endsWith('/guide/progression-teams')) return 'progression';
   if (p.endsWith('/guide/farming')) return 'farming';
-  if (p.endsWith('/guide/candy-factory')) return 'candy';
-  if (p.endsWith('/guide/world-boss')) return 'world-boss';
   if (p.endsWith('/guide/legendary-challenges')) return 'challenges';
   if (p.endsWith('/guide/underground')) return 'underground';
   if (
@@ -107,7 +102,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push') && (pageKind !== 'candy' || candySource === 'public')"
+    v-if="pageKind !== 'other' && (pageKind !== 'underground' || undergroundGuideMode !== 'push')"
     class="top-ctx-bar"
     :style="{ top: stickyTop }"
     :aria-label="t('当前页面快捷切换', 'Page Quick Controls')"
@@ -173,45 +168,6 @@ onBeforeUnmount(() => {
           @click="farmingTab = 'soul'"
         >
           {{ t('花岩怪灵魂', 'Spiritomb Souls') }}
-        </button>
-      </div>
-    </template>
-
-    <template v-else-if="pageKind === 'candy'">
-      <div class="ctx-group" role="group" :aria-label="t('糖果工厂练度', 'Candy Factory build')">
-        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r0' }"
-          :aria-pressed="candyTier === 'r0'" @click="candyTier = 'r0'">
-          {{ t('裸 R0', 'Bare R0') }}
-        </button>
-        <button type="button" class="ctx-btn" :class="{ active: candyTier === 'r5' }"
-          :aria-pressed="candyTier === 'r5'" @click="candyTier = 'r5'">
-          {{ t('后期顶配', 'Endgame') }}
-        </button>
-      </div>
-    </template>
-
-    <!-- 世界首领：顶栏切换 护盾输出战 / 阿尔宙斯捕获战 -->
-    <template v-else-if="pageKind === 'world-boss'">
-      <div class="ctx-group" role="tablist" :aria-label="t('切换世界首领阶段', 'Select World Boss Phase')">
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="worldBossPhase === 'shield'"
-          class="ctx-btn"
-          :class="{ active: worldBossPhase === 'shield' }"
-          @click="worldBossPhase = 'shield'"
-        >
-          {{ t('护盾输出战', 'Shield Phase') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :aria-selected="worldBossPhase === 'capture'"
-          class="ctx-btn"
-          :class="{ active: worldBossPhase === 'capture' }"
-          @click="worldBossPhase = 'capture'"
-        >
-          {{ t('阿尔宙斯捕获战', 'Arceus Capture') }}
         </button>
       </div>
     </template>

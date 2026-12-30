@@ -6,7 +6,7 @@ import {createServer} from 'vite';
 import vue from '@vitejs/plugin-vue';
 import {createSSRApp,h} from 'vue';
 import {renderToString} from 'vue/server-renderer';
-import {bookmark,boxKey,parseBox,pickBox,readBox} from '../docs/.vitepress/theme/utils/box.mjs';
+import {bookmark,bookmarkVersion,boxKey,parseBox,pickBox,readBox} from '../docs/.vitepress/theme/utils/box.mjs';
 import {freshDay} from '../docs/.vitepress/theme/utils/undergroundBoxPage.mjs';
 
 const parse=x=>parseBox(JSON.stringify(x));
@@ -36,7 +36,8 @@ test('current bookmark download, raw projection and browser read preserve team c
   const box=parseBox(text);
   assert.equal(box.mega.nd.charizardite,17);
   assert.ok(box.mega.exact.blazikenite[0]>0);
-  assert.deepEqual(box,parse(input));
+  assert.deepEqual(box,{...pickBox(input),bookmarkVersion});
+  assert.deepEqual(parse(input),{...pickBox(input),boxSource:'save'});
   assert.equal(box.linkTo,'sinnoh');
   assert.deepEqual(box.underground,{extra:3,best:172,slots:4});
   assert.deepEqual(box.factoryIndices,[0]);
@@ -87,7 +88,7 @@ test('My Box labels only missing settings and keeps an explicit no-link distinct
       },
       load(id){
         if(id==='\0vitepress')return "export const withBase=p=>p,useData=()=>({lang:{value:globalThis.testBoxLang}})";
-        if(id==='\0../utils/useBox')return "import {ref} from 'vue';export const useBox=()=>({box:ref(globalThis.testBox),members:ref([])})";
+        if(id==='\0../utils/useBox')return "import {ref} from 'vue';export const useBox=()=>({box:ref(globalThis.testBox),members:ref([]),error:ref(null)})";
       }
     }]
   });
@@ -101,6 +102,15 @@ test('My Box labels only missing settings and keeps an explicit no-link distinct
     };
     const zh=lang==='zh-CN';
     const complete=await render({linkTo:null});
+    const versionLine=html=>html.match(/class="box-bookmark-version"[^>]*>(.*?)<\/div>/s)[1]
+      .split('</span>').slice(0,2).map(label=>label.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim());
+    const source=zh?'Box 来源书签版本':'Box bookmark';
+    const latest=(zh?'最新书签版本':'Latest bookmark')+' v'+bookmarkVersion;
+    assert.deepEqual(versionLine(complete),[source+' '+(zh?'未知':'Unknown'),latest]);
+    assert.deepEqual(versionLine(await render({boxSource:'save'})),[zh?'Box 来源 游戏存档':'Box source Game save',latest]);
+    const marked=await render({bookmarkVersion:'0.9.2'});
+    assert.deepEqual(versionLine(marked),[source+' v0.9.2',latest]);
+    assert.match(marked,/class="older"/);
     assert.match(complete,zh?/无连接目标/:/No active link/);
     assert.match(complete,/F150/);
     assert.match(await render({underground:{extra:0,slots:1,best:0}}),/F1</);

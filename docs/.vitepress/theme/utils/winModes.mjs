@@ -23,7 +23,9 @@ export function challengeStage(boss, stage) {
   // Some eligible forms use the default elite multipliers instead of a per-tier adjustment.
   return boss.tiers ? {mode:'elite',tier:stage} : null;
 }
-export const sameBuild=ref.version===data.version && ref.build===data.build;
+// Hotfixes can keep the same version and build while changing the battle tables.
+export const sameBuild=[ref,rules].every(table=>table.version===data.version &&
+  table.build===data.build && table.sha256===data.sha256);
 export const gyms=data.gyms.filter(g=>sameBuild && ref.hp[g.id]?.length===g.team.length);
 export const available={
   zone:data.zones,elite:zones.filter(z=>challengeStage(z,1)),chroma:zones.filter(z=>data.shinyTargets.includes(z.id)),
@@ -45,15 +47,17 @@ export function validMember(m){
 export function defaultMember(id,level=100){return {id,level,rank:0,shiny:false,shinyBonus:0,taste:'',tastePct:20,penalty:'spa',penaltyPct:20};}
 function check(ok){if(!ok)throw new RangeError('Invalid encounter');}
 
-// 0.6.292 LegendZones.knobs / eliteKnobs. The exported zone has a single
-// rotating opponent. Explicit forms have their own HP and damage multipliers
-// (identical across I–V, with separate shiny adjustments).
-const deoxys=new Map([
-  [386,  {zone:[14.43,0.549],elite:[12,1.03],    chroma:[12*0.97,1.03*0.85]}],
-  [38601,{zone:[17.61,0.866],elite:[10.2,2.39],  chroma:[10.2*0.8,2.39*1.04]}],
-  [38602,{zone:[4.96,1.048], elite:[3.54,2.4],   chroma:[3.54,2.4*0.85]}],
-  [38603,{zone:[6.16,1.152], elite:[6*1.13,1.51],chroma:[6*1.13*0.9,1.51]}]
-]);
+// The weekly zone and the four selectable forms use the same challenge snapshot.
+const deoxys=data.deoxysForms;
+
+// The zone or node owns its night flag. Sandboxed trips, events and
+// towers have no ambient clock. A roaming encounter is on the road.
+export function battleEnvironment(mode,row,night){
+  const fixed=!!rules.battle?.scopedNight&&
+    ['zone','elite','mega','chroma','chapterRaid','worldCatch','event','raid','tower','candy','underground'].includes(mode);
+  // Legacy events only have a visual aura.
+  return {fixed,night:fixed?!!row.night:night,weather:mode==='event'?'clear':row.weather||'clear'};
+}
 
 export function battlePlan(q,variant=0){
   const {target,team}=q;
@@ -67,7 +71,7 @@ export function battlePlan(q,variant=0){
     if(q.shinyFoe!==undefined)check(mode==='chapterRaid'&&typeof q.shinyFoe==='boolean');
   }
   const forme=q.mode==='elite'?q.forme:undefined;
-  if(forme!==undefined)check(target===386&&deoxys.has(forme));
+  if(forme!==undefined)check(target===386&&Number.isInteger(forme)&&Object.hasOwn(deoxys,forme));
   check(modes.includes(mode));
   // Drive forms have their own zones but inherit the base Genesect shiny
   // multipliers (chromaOf). Do not add them to the standalone selector.
@@ -79,14 +83,19 @@ export function battlePlan(q,variant=0){
   if(mode==='mega')tier=1;
   const ranked=['elite','league','mega','chroma'].includes(mode);
   check(int(tier,ranked?1:0,ranked||mode==='zone'&&row.tiers?5:0));
-  const plan={mode,tier,weather:row.weather||'clear',groups:[],catchRate:0,condition:q};
+  const {weather,night}=battleEnvironment(mode,row,q.night);
+  const plan={mode,tier,weather,groups:[],catchRate:0,condition:q};
+  if(rules.battle?.scopedNight)plan.night=night;
   if(['zone','elite','mega','chroma','roam','chapterRaid','event','worldCatch','raid'].includes(mode)){
     const wild=['chapterRaid','roam'].includes(mode);
     const zone=!wild&&!['event','raid'].includes(mode);
     let {hp,power}=row;
     if(drive)({hp,power}=available.chroma.find(x=>x.id===649).chroma);
     else if(tier)({hp,power}=mode==='chroma'?row.chroma:row.tiers[tier-1]);
-    if(forme!==undefined)[hp,power]=deoxys.get(forme)[mode];
+    if(forme!==undefined){
+      const form=deoxys[forme];
+      ({hp,power}=mode==='elite'?form.tiers[tier-1]:form[mode]);
+    }
     const shiny=mode==='chroma'||mode==='raid'||(mode==='chapterRaid'&&!!(row.shinyOnly||q.shinyFoe));
     if(!tier&&['worldCatch','chapterRaid','zone','raid'].includes(mode)){
       // Raid helpers each contribute one, even when ranked. Only HP scales in raids.
@@ -101,11 +110,10 @@ export function battlePlan(q,variant=0){
     if(mode==='roam')plan.catchRate=q.masterBall?1:data.roamCatch;
     if(mode==='raid')plan.catchRate=data.raid.catch;
     if(mode==='worldCatch')plan.catchRate=data.world.catch;
-    // Legacy legends have a visual aura but no node weather modifier.
-    if(mode==='event')plan.weather='clear';
     Object.assign(plan,{zone,boss:true,weatherDamage:row.damage,counter:row.counter,burst:row.burst});
     plan.groups.push({kind:wild?'wild':'static',power,team:[{
-      id:forme??(tier?row.eliteId:row.id),rank:tier,level:row.level||100,shiny,hpPower:hp??power
+      id:forme??(tier?row.eliteId:row.id),rank:tier,level:row.level||100,shiny,hpPower:hp??power,
+      ...(mode==='chroma'&&{shinyBonus:data.chromaBonus})
     }]});
   }else if(mode==='gym'||mode==='league'){
     const bosses=mode==='gym'?[row]:row.chapters.map(id=>data.gyms.find(g=>g.id===id));
@@ -122,8 +130,8 @@ export function battlePlan(q,variant=0){
   }else if(mode==='chapter'){
     const routes=rules.chapterRoutes[target];
     plan.variants=routes.length;
-    for(const [kind,heal,power,opponents] of routes[variant]){
-      plan.groups.push({kind,heal,power,region:row.region,slots:kind==='gym'&&data.gyms.find(g=>g.id===target)?.double?2:undefined,team:opponents.map(([id,level,hp,shiny])=>({id,level,hp,shiny:!!shiny}))});
+    for(const [kind,heal,power,opponents,conditions] of routes[variant]){
+      plan.groups.push({...conditions,kind,heal,power,region:row.region,slots:kind==='gym'&&data.gyms.find(g=>g.id===target)?.double?2:undefined,team:opponents.map(([id,level,hp,shiny])=>({id,level,hp,shiny:!!shiny}))});
     }
   }else if(climbing.includes(mode)){
     const {fromFloor,toFloor}=q;
@@ -143,7 +151,9 @@ export function battlePlan(q,variant=0){
     plan.timed=true;
   }else if(mode==='duel'){
     check(Array.isArray(q.enemies)&&int(q.enemies.length,1,6)&&q.enemies.every(validMember));
-    plan.groups.push({kind:'trainer',slots:1,team:q.enemies});
+    const slots=q.slots??1;
+    check(int(slots,1,Math.min(3,q.enemies.length)));
+    plan.groups.push({kind:'trainer',slots,team:q.enemies});
   }
   return plan;
 }

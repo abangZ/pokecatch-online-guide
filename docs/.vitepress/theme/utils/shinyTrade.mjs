@@ -11,8 +11,8 @@ function condition(edge, arrival) {
   const day = dayItems.has(edge.id);
   const night = nightItems.has(edge.id);
   const level = /^Lv\.(\d+)/.exec(edge.cond);
-  const zh = edge.cond.replace(/^道具：/, '') + (day ? ' · 白天' : night ? ' · 夜晚' : '');
-  const en = edge.condEn.replace(/^Item: /, '') + (day ? ' · Day' : night ? ' · Night' : '');
+  const zh = edge.cond.replace(/^道具：/, '').replace(/ · (白天|夜晚)$/, '') + (day ? ' · 白天' : night ? ' · 夜晚' : '');
+  const en = edge.condEn.replace(/^Item: /, '').replace(/ · (Daytime|Nighttime)$/, '') + (day ? ' · Day' : night ? ' · Night' : '');
   return { zh, en, extra: Number(!level) + Number(zh.includes(' · ')), level: level ? Number(level[1]) : 0 };
 }
 
@@ -63,11 +63,14 @@ export function createTradeDex(list, grid) {
     return result;
   }
 
-  // ONLINE_TRADE.NO_SHINY: Ditto still counts toward Kanto's 146.
+  // The Dex merges all Unown. The request picker separates A from B–Z, ! and ? by tier.
+  // Represent the latter once and keep the actual request ID for the rarity and portrait.
   const targets = [...species].filter(id => id !== 132).map(id => {
     const mon = byId.get(id);
     return { tier: mon.rarity, paths: routes(mon, [{ id }], 0, 0) };
   });
+  const letter = list.find(m => m.cat === 'unown' && m.rarity !== byId.get(201).rarity);
+  if (letter) targets.push({ tier: letter.rarity, paths: routes(letter, [{ id: letter.id }], 0, 0) });
 
   function standings(known) {
     return regions.map(({key, ids, total}) => {
@@ -86,7 +89,7 @@ export function createTradeDex(list, grid) {
       for (const path of target.paths) {
         // The game registers the original before a Link Cable trade evolution.
         // Score one attainable branch, including each region it contributes to.
-        const added = path.steps.map(s => s.id).filter(id =>
+        const added = path.steps.map(s => baseId(s.id)).filter(id =>
           !known.has(id) && (region === 'all' || byId.get(id).region === region));
         if (!added.length) continue;
         const gains = {};

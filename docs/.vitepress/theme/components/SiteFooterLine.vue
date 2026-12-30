@@ -3,8 +3,10 @@ import { computed } from 'vue';
 import { useData } from 'vitepress';
 import metaData from '../../data/meta.json';
 import { data as farmingRelease } from '../utils/farmingRelease.data';
-import { version as siteVersion } from '../../../../package.json';
+import sitePackage from '../../../../package.json';
 import { useLocale } from '../utils/i18n';
+
+const siteVersion = sitePackage.version;
 
 declare const __PC_LOCAL_GAME_VERSION__: string;
 const { page } = useData();

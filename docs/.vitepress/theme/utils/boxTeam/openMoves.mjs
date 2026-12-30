@@ -50,7 +50,7 @@ export function recommendationReport(request,result){
     seen.add(plan);
     const changes=[];
     plan.bans=plan.order.map((key,i)=>{
-      if(key.startsWith('loan:'))return [...plan.loan.ban];
+      if(key.startsWith('loan:'))return request.mode==='elite'?[]:[...plan.loan.ban];
       const ban=plan.bans?.[i]??plan.team?.[i].ban??plan.changes.find(c=>c.key===key)?.disable??[];
       // Dispatch cards use changes for measured gains. Keep that experiment
       // separate from restores, which are resolved at replay from the Box.
@@ -70,8 +70,11 @@ export function recommendationReport(request,result){
   }
   for(const plan of report.plans??report.finalists??[])resolve(plan);
   for(const plan of report.tieImpact?.plans??[])resolve(plan);
-  for(const pair of [report,report.borrow?.fallback]){
-    for(const key of ['income','easy'])for(const t of pair?.[key]?.trips??[])resolve(t);
+  for(const plan of new Set([report.income,report.easy])){
+    for(const trip of plan?.trips??[])resolve(trip);
+    const branches=plan?.branches;
+    if(branches)for(const nodes of branches.byWave??[branches.nodes])
+      for(const node of Object.values(nodes))for(const trip of node.trips)resolve(trip);
   }
   return result;
 }

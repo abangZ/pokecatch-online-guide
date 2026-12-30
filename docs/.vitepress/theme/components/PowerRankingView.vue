@@ -5,13 +5,15 @@ import { useDexProgress } from '../utils/dexProgress';
 import { rememberFilters } from '../utils/rememberFilters';
 import BoxTraining from './BoxTraining.vue';
 import meta from '../../data/meta.json';
-import { version } from '../../data/win-rules.json';
+import rules from '../../data/win-rules.json';
 import { useLocale } from '../utils/i18n';
 import { filterRanking, powerRanking, searchRanking } from '../utils/powerRanking.mjs';
 import { RARITY_ORDER, rarityLabel } from '../utils/rarity';
 import { openQuickDex } from '../utils/quickDex';
 import { moveName } from './BoxMoveSettings.vue';
 import PokedexSprite from './PokedexSprite.vue';
+
+const { version } = rules;
 
 const { t, tf, typeName, pokeName, isEn, localePath } = useLocale();
 const { box, error, training, imported } = useDexProgress();

@@ -63,7 +63,7 @@ export function pickBox(s, selectMega=megaSnapshot, predict=predictStones){
   const under=s.under;
   const underground=under&&{
     extra:under.extra??0,slots:Math.max(1+(under.extra??0),under.slots?.length??0),
-    best:under.best??0
+    best:under.best??0,...under.top!==undefined&&{top:under.top}
   };
   if(underground){
     const own=team=>Array.isArray(team)?team.filter(uid=>indices.has(uid)).map(uid=>indices.get(uid)):[];

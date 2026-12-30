@@ -1,6 +1,8 @@
 <script setup>
-import { cap, maxRank } from '../../data/win-rules.json';
+import rules from '../../data/win-rules.json';
 import { useLocale } from '../utils/i18n';
+
+const { cap, maxRank } = rules;
 
 defineProps({ status: { type: Object, required: true }, compact: Boolean });
 const { t } = useLocale();

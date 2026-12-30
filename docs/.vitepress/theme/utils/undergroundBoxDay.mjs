@@ -86,7 +86,11 @@ export function initialState(scope,visible,seed,resume){
   if(new Set(known).size!==known.length)throw new RangeError('CONFLICTING_THEMES');
   bays.forEach((b,i)=>{if(b.job==null)reveal(bays,i,seed);});
   const returns=new Set(trips.filter(t=>t.claim<=now).map(t=>t.claim));
-  return {now,bays,trips:trips.map(t=>({...t,protected:true})),eq:sum(trips,t=>t.eq),
+  // A late partial pickup may be past another bay's estimated end.
+  // Preserve the unconfirmed bay until at least its next visit.
+  const reserved=trips.map(t=>({...t,protected:true,
+    end:t.claim>now&&t.end<=now?Math.min(t.claim,now+1):t.end}));
+  return {now,bays,trips:reserved,eq:sum(trips,t=>t.eq),
     wave:trips.length?Math.max(returns.size,...trips.map(t=>t.wave+1)):0,
     used:new Set(trips.flatMap(t=>t.order))};
 }
@@ -100,7 +104,7 @@ function finish(state){
     changes:sum(trips,t=>t.changes?.length??0),conditional:trips.some(t=>t.conditional)};
 }
 export function comparePlans(a,b,easy){
-  return b.count-a.count||(easy?a.visits-b.visits:0)||b.eq-a.eq||
+  return b.count-a.count||(easy?a.visits-b.visits:0)||(b.due??b.eq)-(a.due??a.eq)||b.eq-a.eq||
     a.visits-b.visits||a.minutes-b.minutes||a.changes-b.changes;
 }
 
@@ -110,35 +114,36 @@ const all=(1<<themes.length)-1;
 const bit=theme=>1<<themes.indexOf(theme);
 const mask=keys=>keys.reduce((m,k)=>m|bit(k),0);
 const size=Array.from({length:all+1},(_,m)=>m.toString(2).split('1').length-1);
-function guaranteedAfter(known,sent,slots){
-  // The first (6 - slots) distinct rolls exhaust all absent themes.
+function guaranteedAfter(known,sent,slots,universe){
+  // The first (cave count - slots) distinct rolls exhaust all absent themes.
   // Until then only idle caves are guaranteed to remain visible.
-  return size[sent]>=themes.length-slots ? all^sent : known&~sent;
+  return size[sent]>=size[universe]-slots ? universe^sent : known&~sent;
 }
 
-// Six four-bit counters encode cave multiplicities, at most ten trips in
-// total. The table describes feasible demand without choosing any Pokemon.
+// Twelve four-bit counters fit in an exact Number, not a JS bitwise word.
+// The table describes feasible demand without choosing any Pokemon.
 const counts=Array.from({length:all+1},(_,m)=>themes.reduce((v,k,i)=>v+((m&bit(k))?16**i:0),0));
-export function waveContext(initial){
+export function waveContext(initial,caves=themes){
+  const universe=mask(caves);
   const slots=initial.bays.length,opening=initial.bays.map(b=>b.theme);
   const first={...initial,known:mask(opening)};
   // A saved opening must not leak its hypothetical projectedNext.
   const active=first.trips.filter(t=>t.claim>first.now);
   first.visible=!active.length;
   if(active.length){
-    first.known=guaranteedAfter(first.known,mask(active.map(t=>t.theme)),slots);
+    first.known=guaranteedAfter(first.known,mask(active.map(t=>t.theme)),slots,universe);
     first.now=Math.max(...active.map(t=>t.end));
     first.trips=first.trips.map(t=>t.claim>initial.now?{...t,claim:first.now}:t);
   }
   const memo=new Map(),empty=new Map([[0,0]]);
   function layouts(known,left){
     if(!left)return empty;
-    const id=left*64+known;
+    const id=left*(all+1)+known;
     if(memo.has(id))return memo.get(id);
     const result=new Map();
     for(let sent=known;sent;sent=(sent-1)&known){
       if(size[sent]>left)continue;
-      const next=guaranteedAfter(known,sent,slots);
+      const next=guaranteedAfter(known,sent,slots,universe);
       for(const [tail,visits] of layouts(next,left-size[sent])){
         const code=counts[sent]+tail;
         if((result.get(code)??Infinity)>visits+1)result.set(code,visits+1);
@@ -153,7 +158,7 @@ export function waveContext(initial){
     for(const [i,k] of themes.entries()){
       caps[k]=quickCaps[k]=0;
       for(const [code,v] of table){
-        const count=code>>(4*i)&15;
+        const count=Math.floor(code/16**i)%16;
         caps[k]=Math.max(caps[k],count);
         if(v===minimum)quickCaps[k]=Math.max(quickCaps[k],count);
       }
@@ -161,16 +166,49 @@ export function waveContext(initial){
     const visits=team=>table.get(sum(team,t=>counts[bit(t.theme)]));
     return {caps,quickCaps,visits,minimum,slots};
   }
-  return {first,opening,slots,profiles,layouts};
+  return {first,opening,slots,profiles,layouts,universe};
+}
+
+// Revisit a verified roster without changing any team. Move an entire
+// later wave forward only if each subsequent cave is still guaranteed.
+export function earlierWaves(ctx,plan){
+  const {first,opening,slots}=ctx;
+  const groups=[...Map.groupBy(plan.trips.filter(t=>!t.protected),t=>t.wave).values()];
+  const proposals=[];
+  for(let i=1;i<groups.length;i++)for(let j=0;j<i;j++){
+    const order=groups.slice();
+    order.splice(j,0,...order.splice(i,1));
+    let known=first.known,now=first.now,wave=first.wave;
+    const trips=first.trips.slice();
+    for(const batch of order){
+      const sent=mask(batch.map(t=>t.theme));
+      if(sent&~known)break;
+      const claim=now+Math.max(...batch.map(t=>t.minutes));
+      const visible=wave===first.wave&&first.visible;
+      for(const [slot,t] of batch.entries())trips.push({...t,wave,start:now,
+        slot:visible?opening.indexOf(t.theme):slot,end:now+t.minutes,claim});
+      known=guaranteedAfter(known,sent,slots,ctx.universe);
+      now=claim;wave++;
+    }
+    if(trips.length===plan.count)proposals.push(finish({trips,now,eq:plan.eq}));
+  }
+  return proposals;
 }
 
 // With the roster frozen, enumerate simultaneous waves over at most 10
 // trips. Minimize visits first, then time. The slowest team sets collection.
-function arrange(ctx,roster,window,visits){
+function arrange(ctx,roster,window,visits,maxVisits){
   const {first,slots,layouts,opening}=ctx;
+  // Even with arbitrary refreshes, each wave can cover at most 'slots'
+  // trips and each additional visit takes at least the shortest duration.
+  // Reject impossible time budgets before building the subset table.
+  const times=roster.map(t=>t.minutes).sort((a,b)=>b-a);
+  let lower=0;
+  for(let i=0;i<visits;i++)lower+=times[Math.min(i*slots,times.length-1)];
+  if(first.now+lower>window+1e-8)return;
   const n=roster.length,full=(1<<n)-1,flags=roster.map(t=>bit(t.theme));
-  const demand=new Int32Array(full+1),length=new Uint8Array(full+1);
-  const byCave=new Uint8Array(full+1),duration=new Float64Array(full+1);
+  const demand=new Float64Array(full+1),length=new Uint8Array(full+1);
+  const byCave=new Uint16Array(full+1),duration=new Float64Array(full+1);
   for(let m=1;m<=full;m++){
     const prev=m&(m-1),i=31-Math.clz32(m^prev);
     demand[m]=demand[prev]+counts[flags[i]];
@@ -182,20 +220,21 @@ function arrange(ctx,roster,window,visits){
   function fastest(left,known,steps){
     if(!left)return {time:0,head:0};
     if((layouts(known,length[left]).get(demand[left])??Infinity)>steps)return null;
-    const id=(steps*64+known)*1024+left;
+    const id=(steps*(all+1)+known)*(full+1)+left;
     if(memo.has(id))return memo.get(id);
     let best=null;
     for(let m=left;m;m=(m-1)&left){
       const sent=byCave[m];
       if(sent&~known||size[sent]!==length[m])continue;
-      const next=fastest(left^m,guaranteedAfter(known,sent,slots),steps-1);
+      const next=fastest(left^m,guaranteedAfter(known,sent,slots,ctx.universe),steps-1);
       if(next&&(!best||duration[m]+next.time<best.time))
         best={head:m,next,time:duration[m]+next.time};
     }
     memo.set(id,best);
     return best;
   }
-  for(let steps=visits;steps<=n;steps++){
+  for(let steps=visits;steps<=maxVisits;steps++){
+    if(first.now+lower+(steps-visits)*times.at(-1)>window+1e-8)break;
     const result=fastest(full,first.known,steps);
     if(!result||first.now+result.time>window)continue;
     const trips=first.trips.slice();
@@ -213,6 +252,24 @@ function arrange(ctx,roster,window,visits){
   }
 }
 
+// An income-first traversal can exhaust its node budget on slow teams.
+// For a partial day, try one more packing with equal time per return.
+// This is only a source of candidates; never impose that split on the
+// main search, which can trade a slow wave against a faster one.
+export function balancedRoster(waves,rows,{limit,window,width}){
+  const {first}=waves,count=limit-first.trips.length;
+  const {quickCaps,visits,minimum}=waves.profiles(count);
+  const allowed=(window-first.now)/minimum;
+  const pool=rows.filter(t=>t.minutes<=allowed&&!resources(t).some(k=>first.used.has(k)));
+  if(pool.length<count)return;
+  // Even with unlimited templates each departure needs distinct owners.
+  const sizes=pool.map(t=>resources(t).length);
+  const available=new Set(pool.flatMap(resources)).size;
+  const maxSize=available-Math.min(...sizes)*(count-1);
+  return bestRoster(pool.filter((t,i)=>sizes[i]<=maxSize),count,quickCaps,width*200,
+    team=>visits(team)===minimum&&team.slice()).best;
+}
+
 export function planWaves(initial,rows,{limit,window,width,easy=false,waves=waveContext(initial)}){
   const {first}=waves;
   const pool=[...rows.values()].flat().filter(t=>t.minutes+first.now<=window&&
@@ -225,8 +282,7 @@ export function planWaves(initial,rows,{limit,window,width,easy=false,waves=wave
       const found=bestRoster(pool,count,target===minimum?quickCaps:caps,width*200,team=>{
         const v=visits(team);
         if(!v||v>target)return;
-        const plan=arrange(waves,team,window,v);
-        if(plan&&plan.trips.at(-1).wave-first.wave+1<=target)return plan;
+        return arrange(waves,team,window,v,target);
       });
       expanded+=found.expanded;pruned+=found.pruned;limited||=found.limited;
       if(found.best)return {...found.best,expanded,pruned,limited};

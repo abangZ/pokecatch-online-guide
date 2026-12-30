@@ -1,17 +1,16 @@
 <script setup>
+import BoxBookmarkVersion from './BoxBookmarkVersion.vue';
 import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef,watch} from 'vue';
 import {withBase} from 'vitepress';
 import {useLocale} from '../utils/i18n';
 import {sideForSimulation} from '../utils/boxTeam/simulation.mjs';
-import {bookmark,parseBox,boxMembers} from '../utils/box.mjs';
+import {bookmark,bookmarkVersion,parseBox,boxMembers,undergroundDepth,undergroundStarts} from '../utils/box.mjs';
 import {receiveBox} from '../utils/boxTransfer.mjs';
 import {useBox} from '../utils/useBox';
 import {findMembers} from '../utils/winSearch.mjs';
 import {towerRoster} from '../utils/winStats.mjs';
-import meta from '../../data/meta.json';
 import targets from '../../data/win-targets.json';
-import index from '../../data/pokemon-index.json';
-import PokedexSprite from './PokedexSprite.vue';
+import TrainingCard from './TrainingCard.vue';
 
 const {t,tf,pokeName,regionName,localePath}=useLocale();
 const {box,members,error,save}=useBox();
@@ -56,7 +55,7 @@ const snapshot=computed(()=>preview.value??box.value);
 const side=computed(()=>sideForSimulation(snapshot.value,'sinnoh'));
 const needsInput=computed(()=>side.value===undefined||!snapshot.value.underground);
 const inTransit=computed(()=>snapshot.value.mons.filter(m=>m.source==='under').length);
-const highestStart=computed(()=>targets.underground.starts.filter(f=>f<=Math.max(1,snapshot.value.underground.best)).at(-1));
+const highestStart=computed(()=>undergroundStarts(snapshot.value.underground).at(-1));
 const list=computed(()=>{
   const matches=query.value.trim()?new Set(findMembers(query.value).map(m=>m.id)):null;
   return members.value.map((m,i)=>({m,i})).filter(({m,i})=>
@@ -64,6 +63,7 @@ const list=computed(()=>{
       filter.value==='tower'?qualified.value.has(i):filter.value===m.source)));
 });
 watch([query,filter,box],()=>limit.value=48);
+watch([box,error],()=>{notice.value='';},{flush:'sync'});
 function showSummary(){
   nextTick(()=>summary.value?.focus());
 }
@@ -79,6 +79,7 @@ async function inspect(input){
 }
 function accept(){
   if(save(preview.value)){preview.value=null;query.value='';filter.value='all';}
+  else notice.value=error.value;
   showSummary();
 }
 function clear(){
@@ -106,22 +107,24 @@ function backup(){
             <span>{{ t('超级石','Mega Stones') }} <b>{{ snapshot.mega?.exact ? t('已计算掉落次数','Exact counts') : snapshot.mega ? t('仅持有记录','Ownership only') : t('未记录','Not included') }}</b></span>
           </div>
         </template>
+        <b v-else-if="notice||error" role="status">{{ notice||error }}</b>
         <template v-else>
           <b class="intro">{{ t('导入收藏，用自己的宝可梦配队','Build teams from your collection') }}</b>
           <div>{{ t('选择游戏导出的 JSON 文件，核对数量后再保存。','Choose your exported JSON file, then check the count before saving.') }}</div>
         </template>
       </div>
       <a v-if="box&&!preview" :href="towerLink" class="cta">{{ t('模拟对战塔','Simulate Tower') }} →</a>
-      <button v-else-if="!preview" class="cta" @click="file.click()">{{ t('导入 JSON 文件','Import JSON file') }}</button>
+      <button v-else-if="!preview" class="cta" @click="file.click()">{{ error?t('重新导入','Import again'):t('导入 JSON 文件','Import JSON file') }}</button>
       <span v-else-if="box">{{ tf('确认后将替换本机的 {n} 只。','Confirm to replace the {n} Pokémon saved here.',{n:count(members.length)}) }}</span>
     </div>
-    <p v-if="notice||error" role="status" class="feedback">{{ error||notice }}</p>
+    <BoxBookmarkVersion v-if="snapshot" :box="snapshot" />
+    <p v-if="snapshot && (notice||(!preview&&error))" role="status" class="feedback">{{ notice||error }}</p>
     <p v-if="!box && !preview" class="privacy">{{ t('也可以在游戏助手中点击「发送到攻略站」，在这里核对后确认导入。','You can also send a Box from the game helper and confirm the preview here.') }}</p>
     <p class="privacy">{{ t('精简 Box 和配队方案只保存在此浏览器，不上传存档。每个玩法保留最近 3 组方案，条件相同时可在重开网页后恢复。重新导入或清空 Box 会移除旧方案。','Your reduced Box and team plans stay in this browser. Each mode keeps the last 3 plans for matching settings, even after reopening. Importing again or clearing My Box removes old plans.') }}</p>
     <input ref="file" type="file" accept=".json,application/json" hidden @change="event=>{if(event.target.files.length)inspect(event.target.files[0]);event.target.value=''}"/>
     <div v-if="!preview&&(box||error)" class="bar">
       <a v-if="box?.mega" :href="withBase(localePath('/reference/mega'))+'?tab=save'">{{ t('分析缺少的超级石','Find missing Mega Stones') }} →</a>
-      <button @click="file.click()">{{ t('重新导入','Import again') }}</button>
+      <button v-if="box" @click="file.click()">{{ t('重新导入','Import again') }}</button>
       <button v-if="box" @click="backup">{{ t('导出 Box','Export Box') }}</button>
       <button class="clear" @click="clear">{{ t('清除本机 Box','Clear local Box') }}</button>
     </div>
@@ -148,7 +151,12 @@ function backup(){
           <dd v-if="!snapshot.underground" class="manual">{{ t('未记录，需手选两项','Not recorded · Select both manually') }}</dd>
           <dd v-else>{{ tf('{n} 坑 · 最高起层 F{floor}','{n} open · Start up to F{floor}',{n:snapshot.underground.slots,floor:highestStart}) }}</dd>
         </div>
+        <div v-if="snapshot.underground?.top!==undefined">
+          <dt>{{ t('历史最高 / 当前纪录','All-time best / Current record') }}</dt>
+          <dd>{{ undergroundDepth(snapshot.underground) }} / {{ snapshot.underground.best }}</dd>
+        </div>
       </dl>
+      <p v-if="snapshot.underground && snapshot.underground.top===undefined && highestStart<targets.underground.starts.at(-1)" class="tip">{{ t('这份 Box 只含一项地下纪录。若游戏中可选更高起层，请更新下方书签，从游戏重新导出并导入。','This Box contains only one Underground record. If the game allows a higher start, update the bookmark below and import a fresh export from the game.') }}</p>
       <p v-if="inTransit">{{ tf('导出时有 {n} 只在地下通道派遣中，所有配队模拟均按已归队计算。','On Underground trips at export · {n} Pokémon. All team simulations assume they have returned.',{n:inTransit}) }}</p>
       <p v-if="inTransit&&!snapshot.ownedOnly" class="tip">{{ t('旧版 Box 无法区分借来的队员。仅当导出时地下队伍里有借用成员，才需用下方新书签替换旧书签，回游戏重新导出并导入，以免把借用成员算进自己的队伍。','Older Box files do not identify loans. If a borrowed Pokémon was on a trip at export, replace your old bookmark with the one below, export from the game again and import the new file. Otherwise, keep this Box.') }}</p>
       <p v-if="snapshot.factoryIndices">{{ t('导出时糖果工厂正在进行，配队按本趟结束后计算。','A Candy Factory run was active at export. Teams assume the run has ended.') }}</p>
@@ -160,7 +168,7 @@ function backup(){
       </div>
     </div>
     <details :open="!box&&!preview" class="instructions">
-      <summary>{{ t('从游戏导出 Box 或更新书签','Export from the game or update your bookmark') }}</summary>
+      <summary>{{ t('从游戏导出 Box 或更新书签','Export from the game or update your bookmark') }}<span v-if="!snapshot"> · v{{ bookmarkVersion }}</span></summary>
       <div class="device" role="group" :aria-label="t('选择导出设备','Choose export device')">
         <button type="button" :aria-pressed="!mobile" @click="mobile=false">{{ t('电脑','Desktop') }}</button>
         <button type="button" :aria-pressed="mobile" @click="mobile=true">{{ t('安卓手机','Android') }}</button>
@@ -213,14 +221,10 @@ function backup(){
         <b role="status">{{ count(list.length) }} / {{ count(members.length) }}</b>
       </div>
       <p v-if="!list.length">{{ t('没有匹配的宝可梦，试试其他名称或筛选条件。','No matches. Try a different name or filter.') }}</p>
-      <div class="collection">
-        <article v-for="{m,i} in list.slice(0,limit)" :key="i" :style="{'--tone':meta.types[index[m.id].types[0]].color}">
-          <small>Lv.{{ m.level }} · R{{ m.rank }}</small>
-          <PokedexSprite :mon-id="m.id" alt=""/>
-          <b>{{ pokeName(m.id) }}</b>
-          <small v-if="m.shiny" class="gold">★ +{{ m.shinyBonus }}%</small>
-          <small v-if="m.source!=='box'">{{ m.source==='under'?t('地下通道','Underground'):t('培育屋','Day Care') }}</small>
-        </article>
+      <div class="collection" role="list" :aria-label="t('我的收藏','My collection')">
+        <TrainingCard v-for="{m,i} in list.slice(0,limit)" :key="i" :member="m" :name="pokeName(m.id)" compact role="listitem">
+          <small v-if="m.source!=='box'" class="location">{{ m.source==='under'?t('地下通道','Underground'):t('培育屋','Day Care') }}</small>
+        </TrainingCard>
       </div>
       <button v-if="list.length>limit" class="more" @click="limit+=48">{{ t('显示更多','Show more') }}</button>
     </template>
@@ -252,6 +256,7 @@ function backup(){
 .box-tool :is(a,button,summary,input,select,textarea):focus-visible {outline:2px solid var(--accent);outline-offset:3px}
 .box-tool .summary {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-radius:14px;padding:18px 22px 21px;background:linear-gradient(120deg,#12385c,#176386);color:white;box-shadow:inset 0 -4px #10285055;scroll-margin-top:130px;font-variant-numeric:tabular-nums}
 .summary:focus {outline:none}
+.summary + .box-bookmark-version {margin-top:8px}
 .summary :is(.cta,button):focus-visible {outline-color:white}
 .summary .intro {display:block;font-size:20px;margin-bottom:4px}
 .summary .state {display:inline-block;vertical-align:4px;background:#c8f6df;color:#075242;padding:2px 8px;font-size:13px;font-weight:750;border-radius:6px;margin-right:9px}
@@ -283,10 +288,8 @@ function backup(){
 .search {margin-top:22px}
 .search input {flex:1 1 190px;min-width:0}
 .collection {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(137px,45%),1fr));gap:10px}
-article {background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--tone) 23%,transparent),transparent 65%),var(--pc-surface);text-align:center;border:1px solid var(--line);border-bottom:3px solid var(--tone);border-radius:12px;padding:10px 5px;font-size:14px;overflow-wrap:anywhere}
-article small {display:block}
-article img {margin:0 auto;width:70px;height:64px;object-fit:contain;image-rendering:pixelated}
-.gold {color:var(--pc-warn);font-weight:700}
+.collection .training-card {border-bottom:3px solid var(--ps-accent);border-radius:12px;padding:8px 5px}
+.location {margin-top:5px;font-weight:650;font-size:12px;color:var(--vp-c-brand-1)}
 .more {display:block;margin:15px auto}
 @media(max-width:650px){
   .box-tool .summary {padding:15px 14px 19px;font-size:14px}
