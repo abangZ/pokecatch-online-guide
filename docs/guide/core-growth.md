@@ -1,6 +1,6 @@
 ---
 aside: false
-description: 并行准备 8 只起步成员和 4 只补员，查 22 个异色目标的实战阵容与 15 种地下派遣。
+description: 比较 12 种洞窟、精英挑战、方块首领和糖果工厂的养成收益，按我的 Box 查看进度，或查 8 只起步和 4 只补员方案。
 ---
 
 <script setup>
@@ -10,9 +10,4 @@ import CoreLineups from '../.vitepress/theme/components/CoreLineups.vue'
 
 # 核心养成 {#核心养成}
 
-<CoreLineups />
-
-<details class="core-archive">
-<summary>旧版跨玩法名单与成员查询</summary>
-<CoreGrowthView />
-</details>
+<CoreGrowthView><CoreLineups /></CoreGrowthView>

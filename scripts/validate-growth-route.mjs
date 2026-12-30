@@ -5,6 +5,7 @@ const readJson = (name) => JSON.parse(readFileSync(new URL(name, dataDir), 'utf8
 const route = process.argv[2] === '-' ? JSON.parse(readFileSync(0, 'utf8')) : readJson('growth-route.json');
 const kalos = route.opening?.planId === 'post-kalos-zero-inventory';
 const simulation = route.v7Meta?.simulation;
+const caves = simulation?.underground;
 const baseId = id => kalos ? (simulation?.megaBases?.[id] ?? id) : id;
 const ugTeams = kalos ? 10 : 12;
 const trials = kalos ? 1000 : 200;
@@ -133,8 +134,21 @@ if (v7) {
     }
     check(Array.isArray(opening.startingForms) && opening.startingForms.length === 0,
       `opening.startingForms must be empty for Node 0-A; got ${JSON.stringify(opening.startingForms)}`);
-    check(opening.ugSlots === 3 && opening.dailyTripCap === 10 && opening.realShardBank === 0,
-      `opening must start at 3 UG slots (10 trips/day) and 0 real shards`);
+    if (caves) {
+      const live = readJson('win-targets.json').underground.themes.map(t => t.key);
+      check(JSON.stringify(caves.themes) === JSON.stringify(live), 'Underground must include every cave');
+      check(JSON.stringify(caves.caps) === '[8,9,10,10]' && opening.ugSlots === caves.caps.length,
+        'Check Underground bays and daily caps');
+      check(caves.from === 1 && caves.runs >= 16 && opening.ugSlot4Cost === caves.slot4Cost,
+        'Missing dispatch simulation assumptions');
+      check(JSON.stringify(caves.milestones) === '[100,150,200]', 'Check current Underground milestones');
+      check(!ugSlotMilestone, 'The last bay is already open and cannot be bought again');
+      const pity = simulation.capturePity;
+      check(Number.isInteger(pity?.from) && pity.from > 0 && pity.step > 0 && pity.step < pity.cap && pity.cap <= 1,
+        'Missing regular-zone catch pity rules');
+    } else check(opening.ugSlots === 3, 'Historical routes must start with three bays');
+    check(opening.dailyTripCap === 10 && opening.realShardBank === 0,
+      'Expected 10 trips/day and 0 real shards at the start');
   }
   check(v7Meta?.eliteThreshold?.trials === trials && v7Meta?.eliteThreshold?.minWins === v7UnlockMinWins,
     `v7Meta.eliteThreshold must specify ${trials} trials and minWins=${v7UnlockMinWins}`);
@@ -156,6 +170,16 @@ if (v7) {
     checkResult(ec, v7UnlockMinWins, trials, label);
     const ids = list(ec.builds, `${label}.builds`).map((b) => b?.id);
     check(isTeam(ids) && new Set(ids).size === 6, `${label}.builds must contain 6 distinct IDs`);
+    if (caves && ec.unlockFormId) {
+      const capture = ec.capture;
+      check(capture?.id === ec.unlockFormId && typeof capture.required === 'boolean',
+        `${label} must distinguish unlocking a form from catching it`);
+      check(capture?.trials === trials && Number.isInteger(capture.wins) && capture.wins >= v7UnlockMinWins &&
+        capture.wins <= trials && capture.catchRatePerWin > 0 && capture.catchRatePerWin <= simulation.capturePity?.cap,
+        `${label} invalid regular-zone battle or catch rate`);
+      const party = list(capture?.builds, `${label}.capture.builds`).map(b => baseId(b.id));
+      check(isTeam(party) && new Set(party).size === 6, `${label} must have six distinct catch team members`);
+    }
     if (ec.gemType) {
       gemCount++;
       gemsByType[ec.gemType] = (gemsByType[ec.gemType] || 0) + 1;
@@ -440,12 +464,26 @@ if (v3 && Object.hasOwn(route.grid ?? {}, 'towerMilestones')) {
 }
 
 if (v5 && Object.hasOwn(route.grid ?? {}, 'ugMilestones')) {
-  const validUgFloors = v7 ? [150, 200, 350, 500] : [350, 500];
-  for (const [index, milestone] of list(route.grid.ugMilestones, 'grid.ugMilestones').entries()) {
+  const validUgFloors = caves?.milestones ?? (v7 ? [150, 200, 350, 500] : [350, 500]);
+  const milestones = list(route.grid.ugMilestones, 'grid.ugMilestones');
+  if (caves) {
+    check(JSON.stringify(milestones.map(m => m?.floor)) === JSON.stringify(validUgFloors),
+      'Underground milestones must cover the current reward floors in order');
+  }
+  for (const [index, milestone] of milestones.entries()) {
     const label = `grid.ugMilestones[${index}]`;
     check(validUgFloors.includes(milestone?.floor), `${label}.floor must be in ${validUgFloors.join('/')}; got ${milestone?.floor}`);
     check(typeof milestone?.achieved === 'boolean', `${label}.achieved must be a boolean`);
+    if (caves) {
+      const hits = list(route.actions, 'actions').filter(a => a.milestoneKind === 'ug' && a.floor === milestone?.floor);
+      check(hits.length === Number(milestone.achieved) && (!milestone.achieved ||
+        (hits[0]?.kind === 'milestone' && hits[0].uid === milestone.actionUid &&
+          hits[0].col === milestone.atCol && hits[0].reachedFloor >= milestone.floor)),
+        `${label} must match the first Underground achievement action`);
+    }
     if (milestone?.achieved === true) {
+      // The opening teams can earn a reward before the first training node exists.
+      if (caves && milestone.atCol === 0 && milestone.atUid === null) continue;
       const node = nodesByUid.get(milestone.atUid);
       check(typeof milestone.atUid === 'string' && node != null && milestone.atCol === node.col,
         `${label} must reference its achievement node and column`);
@@ -596,7 +634,8 @@ if (v7) {
         check(!replayedBattleKeys.has(ec.key), `${label} duplicates eliteClear ${ec.key}`);
         replayedBattleKeys.add(ec.key);
         check(ec.col === act.col, `${label}.col (${act.col}) must match eliteClear.col (${ec.col})`);
-        for (const [slotIdx, b] of (ec.builds || []).entries()) {
+        const builds = [...(ec.builds || []), ...(caves ? ec.capture?.builds ?? [] : [])];
+        for (const [slotIdx, b] of builds.entries()) {
           v7ReplayedBattleSlots++;
           const slotLabel = `${label} ${ec.key} slot[${slotIdx}] (mon ${b.id})`;
           const base = baseId(b.id);
@@ -612,8 +651,10 @@ if (v7) {
         check(lockedForms.has(act.unlockFormId) && !replayedUnlocks.has(act.unlockFormId),
           `${label} unlocks invalid or duplicate form ${act.unlockFormId}`);
         replayedUnlocks.add(act.unlockFormId);
-        owned.add(act.unlockFormId);
-        lv100.add(act.unlockFormId);
+        if (!caves || ec?.capture?.required) {
+          owned.add(act.unlockFormId);
+          lv100.add(act.unlockFormId);
+        }
       }
     }
   }
@@ -677,6 +718,20 @@ if (v6) {
     const candy = list(snap.candyDetails, `stageSnapshots[${idx}].candyDetails`);
     const bloc = list(snap.blocDetails, `stageSnapshots[${idx}].blocDetails`);
     check(ug.length === ugTeams, `stageSnapshots[${idx}].ugDetails must have ${ugTeams} teams`);
+    if (caves) {
+      check(snap.ugSlots === route.opening.ugSlots && snap.ugDailyTripCap === caves.caps[snap.ugSlots - 1],
+        `stageSnapshots[${idx}] has the wrong Underground capacity`);
+      for (const [j, row] of ug.entries()) {
+        const keys = Object.keys(row.byTheme ?? {});
+        check(row.slot === j && row.theme === 'average' && row.startFloor === caves.from &&
+          JSON.stringify(keys) === JSON.stringify(caves.themes), `Missing cave data at ${idx}/${j}`);
+        for (const key of keys) {
+          const r = row.byTheme[key];
+          check(r && r.shards >= 0 && r.equivalent >= r.shards && r.floor > 0 && r.minutes > 0,
+            `Invalid dispatch values at ${idx}/${j}/${key}`);
+        }
+      }
+    }
     check(candy.length === 18, `stageSnapshots[${idx}].candyDetails must have 18 teams`);
     check(bloc.length === 16, `stageSnapshots[${idx}].blocDetails must have 16 teams`);
     const ugIds = ug.flatMap(u => u.ids ?? []);

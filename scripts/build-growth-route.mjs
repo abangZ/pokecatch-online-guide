@@ -29,7 +29,9 @@ const SNOWBALL_PATH = path.join(DATA_DIR, 'snowball.json');
 const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length);
 const OUT_PATH = output ? path.resolve(ROOT_DIR, output) : path.join(DATA_DIR, 'growth-route.json');
 
-const ugDailyTripCap = (slots) => (slots >= 4 ? 12 : slots === 3 ? 10 : slots === 2 ? 9 : 8);
+const timeline = JSON.parse(fs.readFileSync(TIMELINE_PATH, 'utf8'));
+const caveRules = timeline.v7Meta?.simulation?.underground;
+const ugDailyTripCap = (slots) => (caveRules?.caps ?? [8, 9, 10, 12])[slots - 1];
 
 function computeUgRates(ugList, slots = 4) {
   const rows = (ugList || []).map((u) => ({
@@ -56,6 +58,7 @@ function computeUgRates(ugList, slots = 4) {
 }
 
 const UG_THEME_META = {
+  average: { zh: '各洞窟均值', en: 'Cave average' },
   flooded: { zh: '浸水暗道', en: 'Flooded Cavern' },
   volcanic: { zh: '熔岩洞窟', en: 'Volcanic Cavern' },
   crystal: { zh: '水晶洞窟', en: 'Crystal Cavern' },
@@ -198,7 +201,6 @@ function optionGapScore(builds, stateMap) {
 }
 
 function main() {
-  const timeline = JSON.parse(fs.readFileSync(TIMELINE_PATH, 'utf8'));
   const simulation = timeline.v7Meta?.simulation;
   const bodyOf = (id) => simulation?.megaBases?.[id] ?? id;
   const isV7 = Boolean(timeline.v7Meta || timeline.v7Flags);
@@ -358,6 +360,7 @@ function main() {
       ugDetails: snap.ugDetails.map((u, slot) => ({
         slot,
         theme: u.theme,
+        byTheme: u.byTheme,
         startFloor: u.startFloor ?? 1,
         avgClearedFloors: round1(u.avgFloor ?? u.avgClearedFloors ?? 0),
         dailyShards: Math.round(u.dailyShards ?? u.val ?? 0),
@@ -1797,8 +1800,8 @@ function main() {
     };
   });
 
-  // 7. 地下深层里程碑汇总（v7 含 150/200/350/500F，v5/v6 保持 350/500F）
-  const ugMilestoneFloors = isV7 ? [150, 200, 350, 500] : [350, 500];
+  // 7. 新路线用实测版本的首达奖励层，历史时间线保留原来的标记。
+  const ugMilestoneFloors = caveRules?.milestones ?? (isV7 ? [150, 200, 350, 500] : [350, 500]);
   const ugMilestones = ugMilestoneFloors.map((fl) => {
     const rec = ugMilestoneRecords.get(fl);
     if (rec) {
@@ -2016,7 +2019,7 @@ function main() {
       if (act.kind === 'ug_slot') {
         curGrp.anchors.push({ kind: 'ug_slot', slot: act.slot });
       }
-      if (act.kind === 'milestone' && act.milestoneKind === 'ug' && [150, 200, 350, 500].includes(act.floor)) {
+      if (act.kind === 'milestone' && act.milestoneKind === 'ug' && ugMilestoneFloors.includes(act.floor)) {
         curGrp.anchors.push({ kind: 'ug_floor', floor: act.floor, reachedFloor: act.reachedFloor ?? act.floor });
       }
       if (act.kind === 'milestone' && act.milestoneKind === 'bloc_r5' && [4, 8, 12, 16].includes(act.steadyR5Count)) {

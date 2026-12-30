@@ -89,7 +89,7 @@ interface TowerMilestone {
 }
 
 interface UgMilestone {
-  floor: 150 | 200 | 350 | 500;
+  floor: 100 | 150 | 200 | 350 | 500;
   achieved: boolean;
   atUid: string | null;
   atCol: number | null;
@@ -247,7 +247,14 @@ interface EliteClearEntry extends BattleResult {
   window: { when: string | null; moon: string | null };
   builds: ClearBuild[];
   unlockFormId: number | null;
-  capture?: { required: boolean; catchRatePerWin: number };
+  capture?: {
+    required: boolean;
+    catchRatePerWin: number;
+    builds: ClearBuild[];
+    wins: number;
+    trials: number;
+    window: { when: string | null; moon: string | null };
+  };
 }
 
 interface LeagueMetaEntry {
@@ -311,7 +318,8 @@ interface MilestoneBadge {
   nameZh: string;
 }
 
-type CavernTheme = 'flooded' | 'volcanic' | 'crystal' | 'dark' | 'ancient' | 'galleries';
+type CavernTheme = keyof typeof caveNames | 'average';
+interface TripStats { floor: number; shards: number; equivalent: number; minutes: number }
 
 type ImpactTag =
   | { kind: 'gate' | 'bloc_r5' | 'bloc_push'; key: number; nameZh?: string }
@@ -427,6 +435,8 @@ interface RouteStage {
 
 const data = growthRouteData as any;
 const simulation = data.v7Meta?.simulation;
+const caves = simulation?.underground;
+const caveCount = caves?.themes.length ?? new Set(data.baseline.ugDetails.map((r: any) => r.theme)).size;
 const leagueTotal = data.baseline.eliteLeagueTotal;
 const isV5 = data.schemaVersion >= 5;
 const isV6 = data.schemaVersion >= 6;
@@ -552,7 +562,7 @@ const typeMap = metaData.types as Record<string, { color: string }>;
 const { trUgTheme } = useDomainI18n();
 
 const resourceTabs = [
-  { key: 'ug', zh: '地下通道', en: 'Underground', countZh: `6 窟 ${data.baseline.ugDetails.length} 队`, countEn: `6 caverns, ${data.baseline.ugDetails.length} teams` },
+  { key: 'ug', zh: '地下通道', en: 'Underground', countZh: `${caveCount} 窟 ${data.baseline.ugDetails.length} 队`, countEn: `${caveCount} caverns, ${data.baseline.ugDetails.length} teams` },
   { key: 'candy', zh: '糖果工厂', en: 'Candy Factory', countZh: '18 关', countEn: '18' },
   { key: 'bloc', zh: '方块首领', en: 'Block Bosses', countZh: '16 只', countEn: '16' }
 ] as const;
@@ -566,6 +576,7 @@ interface PreviewMember {
 }
 
 interface PreviewTeam {
+  slot?: number;
   team: PreviewMember[];
   updated: boolean;
   replaced: number[];
@@ -646,7 +657,8 @@ function expBadgeLabel(node: TrackNode) {
   return isEn.value ? `${rank} Re-level` : `${rank} 重练`;
 }
 
-const cavernShortName = (theme: CavernTheme) => trUgTheme(caveNames[theme]);
+const cavernShortName = (theme: CavernTheme) => theme === 'average'
+  ? (isEn.value ? 'Cave average' : '洞窟均值') : trUgTheme(caveNames[theme]);
 const candyImpactLabel = (type: string) => isEn.value ? `Candy · ${typeName(type)}` : `工厂·${typeName(type)}`;
 
 function impactBadge(tag: ImpactTag, node?: TrackNode): { kind: string; label: string; bossId?: number } {
@@ -947,7 +959,7 @@ function stageR5Label(ids: number[]) {
 function stageTitleText(stage: RouteStage, detailed = false) {
   const parts: string[] = [];
   if (stage.hasUgSlot) {
-    parts.push(isEn.value ? 'Unlock 4th UG Slot (10→12 trips/d)' : '解锁地下第 4 槽（10→12 趟/日）');
+    parts.push(isEn.value ? 'Unlock 4th UG Slot' : '解锁地下第 4 槽');
   }
   if (stage.r5BossIds.length) {
     parts.push(detailed ? stage.r5BossIds.map(id => `${monDisplayName(id)} R5`).join(', ') : stageR5Label(stage.r5BossIds));
@@ -1150,7 +1162,8 @@ const activeProgressNode = computed<TrackNode | null>(() => {
 });
 
 const ugMilestoneStatus = computed(() => {
-  const col = activeProgressNode.value?.col ?? 0;
+  // A day-one milestone at column zero still requires an actual expedition.
+  const col = activeProgressNode.value?.col ?? -1;
   const milestones = ugMilestones.map(m => ({
     floor: m.floor,
     reached: m.achieved && m.atCol != null && m.atCol <= col
@@ -1264,6 +1277,8 @@ const progressSnapshot = computed(() => {
         return {
           ...baseU,
           theme: snapU.theme,
+          byTheme: snapU.byTheme,
+          slot: snapU.slot,
           startFloor: snapU.startFloor ?? baseU?.startFloor ?? 1,
           avgClearedFloors: snapU.avgClearedFloors ?? baseU?.avgClearedFloors ?? 0,
           openingIds,
@@ -1401,9 +1416,16 @@ const progressSnapshot = computed(() => {
   const candyView = candy.map((c: any) => ({ ...c, ...decorateTeam(c.openingIds, c.currentIds) }));
   const blocView = bloc.map((b: any) => ({ ...b, ...decorateTeam(b.openingIds, b.currentIds) }));
 
-  // 4. Group the available trips by cavern.
+  // The same ten parties are available for every offer. Keep their slot
+  // numbers fixed while sorting each cave like the continuous save replay.
   const ugByTheme = new Map<string, any>();
-  for (const u of ugView) {
+  const offers = ugView.flatMap((u: any) => u.byTheme
+    ? Object.entries(u.byTheme as Record<string, TripStats>).map(([theme, row]) => ({
+        ...u, theme, avgClearedFloors: row.floor, realShards: row.shards,
+        currentShards: row.equivalent, minutes: row.minutes
+      }))
+    : [u]);
+  for (const u of offers) {
     if (!ugByTheme.has(u.theme)) {
       ugByTheme.set(u.theme, {
         theme: u.theme,
@@ -1420,9 +1442,11 @@ const progressSnapshot = computed(() => {
   const ugGroups = [...ugByTheme.values()]
     .map(g => ({
       ...g,
-      teams: g.teams.sort((a: any, b: any) => b.currentShards - a.currentShards)
+      teams: g.teams.sort((a: any, b: any) => caves
+        ? b.realShards - a.realShards || b.avgClearedFloors - a.avgClearedFloors
+        : b.currentShards - a.currentShards)
     }))
-    .sort((a, b) => b.totalShards - a.totalShards);
+    .sort((a, b) => caves ? 0 : b.totalShards - a.totalShards);
 
   return {
     isInitial,
@@ -1513,10 +1537,12 @@ function unlockBattleEntry(step: V7StageStep): EliteClearEntry | null {
   return step.clearKey ? (eliteClearsByKey.get(step.clearKey) ?? null) : null;
 }
 
-function captureLabel(entry: EliteClearEntry) {
-  if (!entry.capture?.required) return '';
-  const rate = (entry.capture.catchRatePerWin * 100).toFixed(2);
-  return isEn.value ? ` (regular zone, ${rate}% catch chance per win)` : `（普通区另捕，胜后捕获率 ${rate}%）`;
+function captureLabel(capture: NonNullable<EliteClearEntry['capture']>) {
+  const rate = (capture.catchRatePerWin * 100).toFixed(2);
+  const wins = (100 * capture.wins / capture.trials).toFixed(1);
+  return isEn.value
+    ? `${capture.required ? 'Required' : 'Optional'} regular zone team · ${wins}% win rate · ${rate}% base catch chance per win`
+    : `普通区${capture.required ? '必捕' : '选捕'}队伍 · 战斗胜率 ${wins}% · 胜后基础捕获率 ${rate}%`;
 }
 
 function stepTrainingNodes(step: V7StageStep): TrackNode[] {
@@ -1604,7 +1630,7 @@ const chapterDeltaBadges = computed(() => {
     list.push({
       key: 'slot',
       tone: 'warn',
-      label: isEn.value ? 'UG Slot 4 (10→12 trips/d)' : '地下第 4 槽（10→12 趟/日）'
+      label: isEn.value ? 'UG Slot 4' : '地下第 4 槽'
     });
   }
   if (st.summary.ugFloorsHit.length) {
@@ -1873,6 +1899,19 @@ const resourceOptions = computed<ResourceOption[]>(() => {
   switch (baselineTab.value) {
     case 'ug':
       return ugGroups.map(cavern => {
+        if (caves) return {
+          key: cavern.theme,
+          label: cavernShortName(cavern.theme),
+          types: caveTypes[cavern.theme],
+          summary: isEn.value ? 'By actual shards per trip' : '按单趟真碎片排序',
+          teams: cavern.teams.map((team: any) => ({
+            ...team,
+            detail: isEn.value
+              ? `${team.realShards.toFixed(1)} shards · ${team.currentShards} eq. · ${Math.round(team.avgClearedFloors)}F · ${team.minutes} min`
+              : `${team.realShards.toFixed(1)} 真碎片 · ${team.currentShards} 等效 · ${Math.round(team.avgClearedFloors)} 层 · ${team.minutes} 分钟`
+          })),
+          updated: cavern.anyUpdated
+        };
         const avgCavernFloor = cavern.teams.length
           ? Math.round(cavern.teams.reduce((s: number, t: any) => s + (t.avgClearedFloors || 0), 0) / cavern.teams.length)
           : 0;
@@ -1926,7 +1965,7 @@ const resourceOptions = computed<ResourceOption[]>(() => {
 });
 
 const activeResource = computed(() =>
-  resourceOptions.value.find(option => option.key === previewSelection.value[baselineTab.value])!
+  resourceOptions.value.find(option => option.key === previewSelection.value[baselineTab.value]) ?? resourceOptions.value[0]
 );
 
 function showResourceTab(mode: ResourceMode) {
@@ -2354,7 +2393,12 @@ onUnmounted(() => {
   <div class="gr-wrap">
     <div class="gr-version-note" :class="{ 'is-mismatch': routeVersionMismatch }">
       <strong>{{ isEn ? `Game ${routeGameVersion}` : `适用游戏 ${routeGameVersion}` }}</strong>
-      <span v-if="routeVersionMismatch && simulation">
+      <span v-if="caves">
+        {{ isEn
+          ? `${simulation.profiles} main-route saves took ${simulation.cycles[0]}–${simulation.cycles.at(-1)} daily cycles. Catch attempts and opening times vary.`
+          : `${simulation.profiles} 份主线存档实测 ${simulation.cycles[0]}–${simulation.cycles.at(-1)} 轮日常。实际耗时还受捕获次数和开放时段影响。` }}
+      </span>
+      <span v-else-if="routeVersionMismatch && simulation">
         {{ isEn
           ? `Recalculated for ${routeGameVersion} with Mega Evolution. Other guides cover ${siteGameVersion}.`
           : `按游戏 ${routeGameVersion} 重算，已计入超级进化。本站其他资料版本为 ${siteGameVersion}。` }}
@@ -2438,7 +2482,10 @@ onUnmounted(() => {
           <span class="gr-trace-chip">{{ isEn ? `Rainbow: ${opening.candyBank}` : `彩虹方块：${opening.candyBank}` }}</span>
           <span class="gr-trace-chip">{{ isEn ? `Spicy / Dry: ${opening.spicyBank} / ${opening.dryBank}` : `辣 / 涩方块：${opening.spicyBank} / ${opening.dryBank}` }}</span>
           <span class="gr-trace-chip">{{ isEn ? `Geodes: ${opening.rawGeodes.join(' / ')}` : `待开晶洞：${opening.rawGeodes.join(' / ')}` }}</span>
-          <span class="gr-trace-chip">{{ isEn ? `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards` : `地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片` }}</span>
+          <span v-if="caves" class="gr-trace-chip">{{ isEn
+            ? `Slot 4 already open. Its ${opening.ugSlot4Cost} shards are excluded. Slots 3 and 4 both allow ${opening.dailyTripCap} trips/day.`
+            : `开局已解锁第 4 槽，未计入此前的 ${opening.ugSlot4Cost} 真碎片。3 槽和 4 槽均为每日 ${opening.dailyTripCap} 趟。` }}</span>
+          <span v-else class="gr-trace-chip">{{ isEn ? `4th UG Slot Cost: ${opening.ugSlot4Cost} Real Shards` : `地下第 4 槽售价：${opening.ugSlot4Cost} 真碎片` }}</span>
         </div>
         <div v-if="opening.itemizedExpCandies" class="gr-carryover-audit">
           <span>
@@ -2923,7 +2970,8 @@ onUnmounted(() => {
               <div class="gr-step-head">
                 <span class="gr-step-kind is-unlock">★ {{ isEn ? 'Unlock Battle' : '关键解锁战' }}</span>
                 <strong class="gr-step-title">
-                  {{ shortClearTitle(unlockBattleEntry(step)!) }} {{ windowLabel(unlockBattleEntry(step)!.window) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}{{ captureLabel(unlockBattleEntry(step)!) }}
+                  {{ shortClearTitle(unlockBattleEntry(step)!) }} {{ windowLabel(unlockBattleEntry(step)!.window) }} → {{ isEn ? `Unlock ${monDisplayName(step.formId!)}` : `解锁 ${monDisplayName(step.formId!)}` }}
+                  <template v-if="unlockBattleEntry(step)!.capture?.required">{{ isEn ? ' · Catch before continuing' : ' · 捕获后再继续' }}</template>
                 </strong>
                 <span
                   v-if="unlockBattleEntry(step)!.gemType"
@@ -2954,6 +3002,26 @@ onUnmounted(() => {
                   </GrowthTraining>
                 </button>
               </div>
+              <details v-if="unlockBattleEntry(step)!.capture?.builds?.length" class="gr-catch">
+                <summary>
+                  {{ captureLabel(unlockBattleEntry(step)!.capture!) }}
+                  {{ windowLabel(unlockBattleEntry(step)!.capture!.window) }}
+                </summary>
+                <div class="gr-team-grid gr-team-grid-six">
+                  <button v-for="b in unlockBattleEntry(step)!.capture!.builds" :key="b.id" type="button"
+                    class="gr-mon-card" @click="openQuickDex(b.id)">
+                    <GrowthTraining :rank="b.r" :boost="clearTastePcts[b.t]" :pair="data.tastePairs?.[b.id]">
+                      <span class="gr-mon-sprite"><img :src="spriteUrl(b.id)" alt="" loading="lazy" /></span>
+                      <strong class="gr-mon-name">{{ monDisplayName(b.id) }}</strong>
+                    </GrowthTraining>
+                  </button>
+                </div>
+                <p v-if="simulation?.capturePity" class="gr-trace-chip">
+                  {{ isEn
+                    ? `After ${simulation.capturePity.from} failed throws for this form, each further throw adds ${simulation.capturePity.step * 100} percentage points, up to ${simulation.capturePity.cap * 100}%. Losses do not count.`
+                    : `此形态投球失败 ${simulation.capturePity.from} 次后，从下一球起每球增加 ${simulation.capturePity.step * 100} 个百分点，上限 ${simulation.capturePity.cap * 100}%。战败不计次数。` }}
+                </p>
+              </details>
               <div v-if="step.inlineMilestones?.length" class="gr-inline-ms-strip">
                 <span v-for="ms in step.inlineMilestones" :key="ms.bossId" class="gr-step-ms-badge">
                   ✓ {{ isEn
@@ -3406,6 +3474,11 @@ onUnmounted(() => {
             </div>
 
             <div :key="activeResource.key" class="gr-mini-card" :class="{ 'gr-card-updated': activeResource.updated }">
+              <p v-if="baselineTab === 'ug' && caves" class="gr-dispatch-note">
+                {{ isEn
+                  ? `Pick the first unused team for the cave offered. Team numbers stay the same across caves. Each can go once a day. Values average ${caves.runs} trips from floor 1. Daily estimates weight all ${caveCount} caves equally. Only actual shards can be spent.`
+                  : `按当前洞窟从上往下选未派出的队伍。队号在不同洞窟间通用，每队每天只派一次。单趟数据取首层出发 ${caves.runs} 次的平均值，日收益按 ${caveCount} 种洞窟等权估算。只有真碎片能消费。` }}
+              </p>
               <div v-if="activeResource.bossId" class="gr-mini-top">
                 <button type="button" class="gr-boss-link" @click="openQuickDex(activeResource.bossId)">
                   <img :src="spriteUrl(activeResource.bossId)" alt="" />
@@ -3421,7 +3494,7 @@ onUnmounted(() => {
                   :class="{ 'gr-cavern-slot': baselineTab === 'ug', 'is-slot-updated': team.updated }"
                 >
                   <div v-if="team.detail" class="gr-slot-meta">
-                    <span class="gr-slot-label">{{ isEn ? `Team ${index + 1}` : (index === 0 ? '一队' : '二队') }}</span>
+                    <span class="gr-slot-label">{{ isEn ? `Team ${(team.slot ?? index) + 1}` : `第 ${(team.slot ?? index) + 1} 队` }}</span>
                     <span class="gr-slot-stat">{{ team.detail }}</span>
                   </div>
                   <div class="gr-team-grid" :class="`gr-team-grid-${baselineTab}`">
@@ -3780,7 +3853,7 @@ onUnmounted(() => {
                     {{ checkpointLabel(node.milestones[0].number, node.milestones.at(-1)!.number) }}
                   </div>
                   <span v-if="ugSlotMilestone?.atUid === node.uid" class="gr-tower-badge gr-node-tower">
-                    {{ isEn ? 'UG Slot 4 (10→12)' : '地下第 4 槽' }}
+                    {{ isEn ? 'UG Slot 4' : '地下第 4 槽' }}
                   </span>
                   <span v-if="towerFloorsByUid.has(node.uid)" class="gr-tower-badge gr-node-tower">
                     {{ towerLabel(towerFloorsByUid.get(node.uid)!) }}
@@ -4833,6 +4906,13 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+.gr-dispatch-note {
+  margin: 0 0 12px;
+  font-size: var(--pc-fs-sm);
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+}
+
 .gr-cavern-teams {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4853,6 +4933,7 @@ onUnmounted(() => {
 
 .gr-slot-meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
@@ -6489,6 +6570,15 @@ onUnmounted(() => {
 .gr-unlock-grid {
   margin-top: 2px;
 }
+
+.gr-catch > summary {
+  cursor: pointer;
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  font-size: var(--pc-fs-sm);
+  padding-block: 4px;
+}
+.gr-catch .gr-trace-chip { margin: 8px 0 0; }
 
 .gr-track-pill {
   font-size: 11px;

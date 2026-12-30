@@ -2,7 +2,8 @@
 import { computed, nextTick, ref } from 'vue';
 import { withBase } from 'vitepress';
 import { data as rosterData } from '../utils/corePools.data';
-import { matchPriority, defaultWeights, priorityScore, scoreModes, type ScoreMode, type SortKey } from '../utils/corePriority';
+import { matchPriority, defaultWeights, priorityScore, scoreModes, withTeammates, type ScoreMode, type ScorePolicy, type SortKey, type Teammates } from '../utils/corePriority';
+import { caveNames, caveNamesEn } from '../utils/undergroundNames.mjs';
 import { RARITY_ORDER, rarityLabel, type RarityKey } from '../utils/rarity';
 import { useBox } from '../utils/useBox';
 import { coreTraining } from '../utils/coreTraining.mjs';
@@ -24,6 +25,13 @@ type Filter = 'all' | Member['role'];
 const pool = ref<Filter>('all');
 const rarity = ref<RarityKey | 'any'>('any');
 const sort = ref<SortKey>('overall');
+const showLineups = ref(false);
+const policy = ref<ScorePolicy>('score');
+const teammates = ref<Teammates>('both');
+const policies = {
+  score: ['平均收益', 'Mean gain'],
+  stableScore: ['稳健收益', 'Conservative gain']
+} as const;
 const weights = ref({ ...defaultWeights });
 const sumWeights = computed(() => scoreModes.reduce((sum, mode) => sum + weights.value[mode], 0));
 const availableRarities = RARITY_ORDER.filter(key => Object.values(data.priority.rows).some(row => row.rarity === key));
@@ -31,7 +39,7 @@ const scoreDialog = ref<HTMLDialogElement | null>(null);
 const detail = ref<Member | null>(null);
 const breakdown = computed(() => {
   if (!detail.value) return [];
-  const row = data.priority.rows[detail.value.key];
+  const row = withTeammates(data.priority.rows[detail.value.key], teammates.value);
   return scoreModes.flatMap(mode => {
     const result = row[mode];
     return result ? [{ mode, ...result }] : [];
@@ -116,6 +124,7 @@ function reset() {
   hideDone.value = false;
   rarity.value = 'any';
   sort.value = 'overall';
+  teammates.value = 'both';
   query.value = '';
 }
 const matches = computed(() => {
@@ -126,15 +135,21 @@ const matches = computed(() => {
     { title: t('池 2 · 前置出战', 'Pool 2 · Battle prerequisites'), rows: battles, hint: t('按获取路线标注进阶', 'Ranks for this route') },
     { title: t('池 2 · 只需持有或带队', 'Pool 2 · Ownership or party checks'), rows: gates, hint: t('这条获取路线无需专门培养', 'No training needed for this route') }
   ];
-  return groups.map(group => ({ ...group, rows: group.rows.filter(member => {
-    if (pool.value !== 'all' && member.role !== pool.value) return false;
-    if (rarity.value !== 'any' && member.priority.rarity !== rarity.value) return false;
-    if (sort.value === 'elite') {
-      if (!member.forms.some(form => form.elite.length)) return false;
-    } else if (sort.value !== 'overall' && !member.priority[sort.value]) return false;
-    return id === null ? member.text.includes(search) : member.key === id || member.forms.some(form => form.id === id);
-  }).map(member => ({ ...member, status: training.value?.get(member.key), score: priorityScore(member.priority, sort.value, weights.value) }))
-    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+  return groups.map(group => ({
+    ...group,
+    rows: group.rows
+      .map(member => ({ ...member, priority: withTeammates(member.priority, teammates.value) }))
+      .filter(member => {
+        if (pool.value !== 'all' && member.role !== pool.value) return false;
+        if (rarity.value !== 'any' && member.priority.rarity !== rarity.value) return false;
+        if (sort.value !== 'overall' && !member.priority[sort.value]) return false;
+        return id === null ? member.text.includes(search) : member.key === id || member.forms.some(form => form.id === id);
+      })
+      .map(member => ({
+        ...member, status: training.value?.get(member.key),
+        score: priorityScore(member.priority, sort.value, weights.value, policy.value)
+      }))
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
   })).filter(group => group.rows.length);
 });
 const matchingCount = computed(() => matches.value.reduce((n, group) => n + group.rows.length, 0));
@@ -148,7 +163,20 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 </script>
 
 <template>
-  <div class="core-growth">
+  <div class="pc-seg core-switch" role="group" :aria-label="t('核心养成内容', 'Core training views')">
+    <button class="pc-seg-btn" :class="{ active: !showLineups }" :aria-pressed="!showLineups" @click="showLineups = false">
+      {{ t('养成评分', 'Training scores') }} · v{{ data.priority.version }}
+    </button>
+    <button class="pc-seg-btn" :class="{ active: showLineups }" :aria-pressed="showLineups" @click="showLineups = true">
+      {{ t('8 + 4 起步方案', '8 + 4 starters') }}
+    </button>
+  </div>
+  <div v-if="showLineups">
+    <p class="reference-note">{{ t('这套起步方案保留原有的 6 种洞窟和 15 种开局。新版 12 种洞窟的实测收益见养成评分。',
+      'This starter plan covers the original six caves and 15 openings. Training scores cover all 12 current caves.') }}</p>
+    <slot />
+  </div>
+  <div v-show="!showLineups" class="core-growth">
     <div class="controls">
       <div class="pc-seg" role="group" :aria-label="t('核心池', 'Training pool')">
         <button v-for="item in pools" :key="item.id" type="button" class="pc-seg-btn"
@@ -161,6 +189,11 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <template v-for="mode in scoreModes" :key="mode">
           <option v-if="hasProductionModes || mode === 'elite'" :value="mode">{{ localize(labels[mode]) }} ↓</option>
         </template>
+      </select>
+      <select v-if="hasProductionModes && sort !== 'elite'" v-model="teammates" class="pc-select" :aria-label="t('资源队友练度', 'Resource teammates')">
+        <option value="both">{{ t('两档队友', 'Both team levels') }}</option>
+        <option value="r0">{{ t('队友裸 R0', 'Bare R0 teammates') }}</option>
+        <option value="r5">{{ t('队友满练 R5', 'Max R5 teammates') }}</option>
       </select>
       <select v-model="rarity" class="pc-select" :aria-label="t('筛选稀有度', 'Filter by rarity')">
         <option value="any">{{ t('全部稀有度', 'All rarities') }}</option>
@@ -189,9 +222,15 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
       <a :href="withBase(localePath('/tools/box'))">{{ t('导入我的 Box，查看养成进度', 'Import My Box to track training') }} →</a>
     </div>
     <div class="scope">
+      <div class="pc-seg policy" role="group" :aria-label="t('评分方式', 'Scoring method')">
+        <button v-for="(label, key) in policies" :key="key" class="pc-seg-btn"
+          :class="{ active: policy === key }" :aria-pressed="policy === key" @click="policy = key">
+          {{ localize(label) }}
+        </button>
+      </div>
       <a class="ledger" :href="withBase(localePath('/guide/core-pokemon-pools'))">{{ t('对照形态与获取条件', 'Forms and unlock requirements') }} →</a>
       <span role="status">{{ tf('共 {n} 个成员', total === 1 ? '1 member' : '{n} members', { n: total }) }}</span>
-      <button v-if="(training && hideDone) || query || pool !== 'all' || rarity !== 'any' || sort !== 'overall'" type="button" class="reset" @click="reset">
+      <button v-if="(training && hideDone) || query || pool !== 'all' || rarity !== 'any' || sort !== 'overall' || teammates !== 'both'" type="button" class="reset" @click="reset">
         {{ t('重置筛选', 'Reset filters') }}
       </button>
       <details class="rules scoring">
@@ -208,12 +247,14 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <div class="explanation">
           <p>{{ t('同一推荐阵容、站位和随机种子下，仅将目标从满级非异色 R0 无口味练到 R5，较高的攻击项加成 20%（同值取特攻）。假定已有出战形态，不计获取和培养成本。',
             'Same lineup, order and seeds. Only the target changes, from non-Shiny Lv. 100 R0 without Taste to R5 with +20% to its stronger attack (SpA on ties). Assumes forms are available and excludes costs.') }}</p>
-          <p>{{ t('资源队友为裸 R0。地下 10 支收益队均从 1 层出发，晶洞按商店价折算，按单趟统计，未折算耗时。方块与工厂均取裸队和满练队两套推荐名单。方块按一周 5 个工作日和 2 个周末日加权，每颗彩虹糖和普通方块各算 1。工厂只计经验糖。',
-            'Resource teammates are R0. The 10 Underground squads start on floor 1. Geodes use gem shop prices. Results are per trip, regardless of duration. Boss and Factory use both R0 and R5 lineups. Blocks and rainbow candy count equally, weighted 5 weekdays to 2 weekend days. Factory counts XP candy only.') }}</p>
-          <p>{{ tf('每只宝可梦对同一精英首领只测一支推荐队伍，依次从 III、II、IV、I、V 阶选取第一支匹配的队伍，队友进阶与挑战阶级相同、无口味。每种场景各测前后两组，地下和精英各 {n} 场，方块每种口味与工厂每队各 {m} 场。',
-            'Elite uses one squad per member and boss, first eligible in tier order III, II, IV, I, V. Teammates match the tier with no Taste. Each side uses {n} trials per Underground or Elite team and {m} per Boss flavor or Factory team.', { n: data.priority.runs.elite, m: data.priority.runs.boss }) }}</p>
-          <p>{{ t('单项分将各出战场景的平均增量相加，除以该玩法的最高总增量再乘 100，非正值记 0 分。综合分按上方权重加权，未出战项记 0 分。单项排序只列有样本的成员。分数接近时可视为同档，点击分数查看实测值。若平均增量的绝对值在两倍标准误以内，会提示未见稳定提升。',
-            'Each mode sums mean gains across appearances and scales them to 100 for the best total, with a floor of 0. Overall uses the weights above with missing modes scored as zero. Single-mode sorts show tested members only. Treat close scores as ties. Select a score for results. We flag gains within two standard errors of zero.') }}</p>
+          <p>{{ tf('地下 10 队各测 {n} 种洞窟，均从第 1 层出发。每种洞窟等权，队友分别为裸 R0 和满练 R5。单趟收益为真碎片加晶洞对应宝石的商店价，派遣时间另列，不参与计分。',
+            'All 10 teams start at floor 1 in each of {n} equally weighted caves, with bare R0 and fully trained R5 teammates. Each trip counts shards plus geodes at gem shop prices. Time is shown separately.', { n: data.priority.themes.length }) }}</p>
+          <p>{{ t('方块与工厂按 R0 和 R5 两套名单及对应的队友练度测试。选择队友练度后，只统计该档出战的场景，精英分不变。方块按 5 个工作日和 2 个周末日加权，每颗彩虹糖和普通方块各算 1。工厂只计经验糖。',
+            'Boss and Factory use the R0 and R5 lineups at their respective training levels. Selecting a level counts only those appearances and leaves Elite unchanged. Blocks and rainbow candies count equally, weighted for five weekdays and two weekend days. Factory counts XP candy only.') }}</p>
+          <p>{{ tf('精英按 III、II、IV、I、V 阶的顺序，为每个成员和首领形态选第一支可用推荐队。队友进阶等于挑战阶级，无口味。异色捕获另供查询，不计入评分。每个场景的养成前后配对实测，精英各 {n} 场，其余各 {m} 场。',
+            'For each member and Elite foe form, we take the first eligible team in tier order III, II, IV, I, V. Teammates match the tier without Taste. Shiny catches are listed separately. Each scenario uses {n} paired trials for Elite and {m} for other modes.', { n: data.priority.runs.elite, m: data.priority.runs.boss }) }}</p>
+          <p>{{ t('平均收益将出战场景的平均增量相加。稳健收益再减去配对总增量的 1.96 倍标准误，减少偶然高收益的影响。两种算法都按各玩法第一名折算为 100 分，非正值记 0。综合分按上方权重加权，未出战项记 0。点分数查看明细。',
+            'Mean gain sums the average gains across appearances. Conservative gain subtracts 1.96 standard errors of the paired total. Both scale the highest gain in each mode to 100 and floor nonpositive gains at zero. Overall scores use the weights above, with missing modes contributing zero. Select a score for details.') }}</p>
         </div>
       </details>
       <details class="rules">
@@ -223,12 +264,14 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
             'Pool 1 starts with 30 Underground members on the reward plan. Pokéblock Boss adds 39 and Candy Factory adds 3.') }}</p>
           <p>{{ t('普通超级进化和基础形态共用个体。独立捕获的传说超级进化、原始形态分别计算。两池共 96 个成员、100 个形态，普通和异色可能需要分别捕获。',
             'Regular Mega Evolutions share a slot with their base form. Separately caught legendary Megas and Primal forms count individually. The two pools cover 96 members and 100 forms. Regular and Shiny variants may require separate catches.') }}</p>
-          <p>{{ t('池 2 只列这条获取路线额外用到的成员。起始阵容按 54 个普通 Lv.100、R0、未开味的成员计算。12 个出战成员中有 6 个也用于解锁，只计一次。',
-            'Pool 2 covers extra prerequisites for this route, assuming a starting roster of 54 regular Lv.100 R0 Pokémon without flavor training. Six of the 12 battlers also unlock encounters and count once.') }}</p>
+          <p>{{ t('池 2 沿用原名单的获取前置，假设已有 54 只满级、非异色、无口味的 R0 成员。新版养成路线有独立的开局清单，请按路线页准备。',
+            'Pool 2 retains the original prerequisites, assuming 54 non-Shiny Lv. 100 R0 Pokémon without Taste. The updated Growth Route has its own starting checklist.') }}</p>
           <a :href="withBase(localePath('/guide/growth-route'))">{{ t('查看养成路线', 'View Growth Route') }}</a>
         </div>
       </details>
     </div>
+    <p v-if="policy === 'stableScore'" class="reference-note">{{ t('已按稳健收益排序。抽样波动越大，扣分越多。分数接近时可视为同档。',
+      'Ranked by conservative gain. Noisier estimates receive a larger deduction. Treat similar scores as ties.') }}</p>
     <div v-if="!sumWeights && sort === 'overall'" role="alert" class="weight-warning">
       {{ t('请至少为一种玩法设置权重。', 'Assign weight to at least one mode.') }}
       <button class="reset" type="button" @click="weights = { ...defaultWeights }">{{ t('恢复默认权重', 'Restore default weights') }}</button>
@@ -244,7 +287,7 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         <span class="hint">{{ group.hint }}</span>
       </div>
       <p v-if="group.rows.some(m => m.key === 226)" class="risk">
-        {{ t('异色巨翅飞鱼队捕获异色原始固拉多时，4,096 次试验中获胜 287 次、捕获 4 次。准备多次重试。', 'Against Shiny Primal Groudon, the Shiny Mantine team won 287 times and made 4 catches in 4,096 attempts. Plan for retries.') }}
+        {{ t('原名单的异色捕获测试中，异色巨翅飞鱼队挑战异色原始固拉多 4,096 次，获胜 287 次、捕获 4 次。这组历史结果不计入评分。', 'In the original trials against Shiny Primal Groudon, the Shiny Mantine team won 287 times and made 4 catches in 4,096 attempts. These historical results do not affect scores.') }}
       </p>
       <div class="member-grid" :class="{ tracked: training, prerequisites: group.rows[0].role !== 'endgame' }">
         <div v-for="(m, pos) in group.rows" :key="m.key" class="member" :class="{ shared: m.forms.length > 1 }">
@@ -299,18 +342,36 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
         </div>
         <div class="elite-list">
           <p>{{ t('满级 R0 无口味 → R5 主攻 +20%。数值为出战时的单场均值。', 'Lv. 100 R0 without Taste → R5 with +20% main attack. Values are per appearance.') }}</p>
+          <p v-if="detail.role === 'endgame' && teammates !== 'both'">
+            {{ tf('资源玩法仅计队友为 {tier} 的出战场景。精英队友按挑战阶级计算。',
+              'Resource modes count appearances with {tier} teammates only. Elite teammates match the challenge tier.', { tier: teammates.toUpperCase() }) }}
+          </p>
           <p v-if="detail.role !== 'endgame'">{{ t('以下仅评估可选精英战。获取前置请按卡片所列要求培养。', 'These optional Elite scores do not change the prerequisites on the card.') }}</p>
           <div v-for="row in breakdown" :key="row.mode" class="gain-row">
             <div>
               <strong>{{ localize(labels[row.mode]) }}</strong>
                 <span class="hint">{{ tf(' · {n} 组', ' · {n} scenarios', { n: row.count }) }}</span>
-              <strong class="points">{{ tf('{n} 分', '{n} pts', { n: row.score.toFixed(1) }) }}</strong>
+              <strong class="points">{{ localize(policies[policy]) }} · {{ tf('{n} 分', '{n} pts', { n: row[policy].toFixed(1) }) }}</strong>
             </div>
             <div class="hint">
               <span>{{ localize(units[row.mode]) }} {{ metric(row.mode, row.before) }} → {{ metric(row.mode, row.after) }}</span>
               <strong>{{ lift(row.mode, row.before, row.after) }}</strong>
             </div>
             <small v-if="row.uncertain" class="hint">{{ t('样本中未见稳定提升', 'No clear gain in this sample') }}</small>
+            <details v-if="row.caves" class="cave-results">
+              <summary>{{ tf('查看 {n} 种洞窟的单趟实测', 'Compare all {n} caves per trip', { n: data.priority.themes.length }) }}</summary>
+              <div class="cave-row cave-head">
+                <span>{{ t('洞窟', 'Cave') }}</span>
+                <span>{{ t('等效碎片', 'Shard eq.') }}</span>
+                <span>{{ t('分钟', 'Minutes') }}</span>
+              </div>
+              <div v-for="(cave, key) in row.caves" :key="key" class="cave-row">
+                <span>{{ isEn ? caveNamesEn[key] : caveNames[key] }}</span>
+                <span>{{ Math.round(cave.before) }} → {{ Math.round(cave.after) }}{{ cave.uncertain ? '*' : '' }}</span>
+                <span>{{ Math.round(cave.minutesBefore) }} → {{ Math.round(cave.minutesAfter) }}</span>
+              </div>
+              <small class="hint">{{ t('养成前 → 养成后。* 表示该洞窟的增量未超出抽样波动。', 'Before → after. * The gain is within sampling noise.') }}</small>
+            </details>
           </div>
           <p>{{ t('单项分还计入出场次数。综合权重可在列表上方调整。', 'Mode scores include frequency. Adjust weights above the list.') }}</p>
         </div>
@@ -349,6 +410,14 @@ const total = computed(() => sections.value.reduce((count, section) => count + s
 </template>
 
 <style scoped>
+.core-switch { margin-bottom: 14px; max-width: 100%; }
+.core-switch .pc-seg-btn { min-height: 38px; white-space: normal; line-height: 1.3; }
+.reference-note { margin: 6px 0 14px; font-size: 14px; color: var(--vp-c-text-2); }
+.cave-results { margin-top: 8px; font-size: 13px; }
+.cave-results summary { color: var(--accent); cursor: pointer; font-weight: 650; }
+.cave-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(82px, .7fr); gap: 6px; padding-block: 5px; border-bottom: 1px solid var(--keyline); }
+.cave-row span:not(:first-child) { text-align: right; white-space: nowrap; }
+.cave-head { color: var(--vp-c-text-2); font-weight: 650; }
 .core-growth { font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .box-progress, .box-link {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;

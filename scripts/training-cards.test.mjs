@@ -37,6 +37,7 @@ function page(en, {ssr=true, team=members(), settings={}, saved, opened=[]}={}) 
   // The host data, unrelated page widgets and all storage/worker hooks are isolated.
   const deps = {
     vue, vitepress:{withBase:p=>'/guide'+p}, '../utils/i18n':{useLocale:()=>locale,isMegaPokemon:id=>id>=70000},
+    '../utils/rarity':require('../utils/rarity.ts'),
     '../utils/domainI18n':{useDomainI18n:()=>({trFlavor:String,trTerm:String,trCat:String,trMove:String,
       trUgTheme:String,trProgressionRestriction:String})},
     '../utils/pageContext':{progressionRegion:vue.ref('kanto'),REGIONS:['kanto','johto','hoenn','sinnoh','unova','kalos']},

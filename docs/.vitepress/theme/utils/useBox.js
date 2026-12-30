@@ -5,7 +5,9 @@ import {boxRevision} from './boxTeam/session';
 
 export function useBox(){
   const {t}=useLocale();
-  const box=shallowRef(null),error=ref(''),revision=ref(0);
+  /** @type {import('vue').ShallowRef<ReturnType<typeof readBox>>} */
+  const box=shallowRef(null);
+  const error=ref(''),revision=ref(0);
   const members=computed(()=>box.value?boxMembers(box.value):[]);
   function refresh(){
     revision.value=boxRevision();

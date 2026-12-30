@@ -12,7 +12,7 @@
 
 ## 数据版本与首领参数
 
-本地同步基于上游攻略站 v1.1.0。图鉴与超级进化资料沿用 0.6.351，模拟器基础规则、章节和回放样本沿用 0.6.342。精英 I–V、异色挑战、代欧奇希斯四种形态与传说超级团体战 HP 单独从 0.6.354 提取。来源记录在 `win-targets.json` 的 `challengeSource` 和 `mega-guide.json` 的 `legendHpSource`。旧版实测路线与评分仍按各自数据版本展示。
+本地同步基于上游攻略站 v1.1.0。图鉴与超级进化资料沿用 0.6.351，模拟器基础规则、章节和回放样本沿用 0.6.342。精英 I–V、异色挑战、代欧奇希斯四种形态与传说超级团体战 HP 单独从 0.6.354 提取。来源记录在 `win-targets.json` 的 `challengeSource` 和 `mega-guide.json` 的 `legendHpSource`。核心评分与养成路线已按同一份 0.6.354 游戏包独立重算。
 
 使用外层项目的离线引擎复核时，在临时目录保留 `sim/fetch.mjs`、`sim/core/engine.mjs` 的目录结构，在该目录运行 `node sim/fetch.mjs`。然后从站点目录运行 `node scripts/sync-challenge-data.mjs /path/to/temp/sim/core/engine.mjs`。脚本要求游戏包指纹与 `elite-full.json` 匹配，并核对基础战斗常量。游戏包和存档均不放入站点仓库。
 
@@ -31,26 +31,31 @@ npm run build
 
 构建输出位于 `docs/.vitepress/dist/`。默认使用仓库里的游戏版本。若要指向本地引擎，显式指定 `LOCAL_GAME_CACHE_DIR`。仅在具备完整模拟数据时使用 `npm run sync` 或 `npm run build:full`，它们会重新生成数据。
 
-本分支保留 v0.6.251 养成路线和 v0.6.252 核心评分。核心名单由上游 `corePools.data.ts` 提供，实测分数在 `corePriority.ts` 中按成员编号关联。书签和助手共用 `shared/box-export.mjs`，调整字段后需重新构建助手。
+核心名单由上游 `corePools.data.ts` 提供，实测分数在 `corePriority.ts` 中按成员编号关联。书签和助手共用 `shared/box-export.mjs`，调整字段后需重新构建助手。
 
-## 重算养成路线
+## 重算核心评分和养成路线
 
-在本目录运行以下命令。模拟使用上层目录的本地游戏引擎、边际收益样本和 Python SciPy。
+依赖上层工作区的 `sim/`、Node.js 24、Git、curl 和本仓库的历史提交 `334e7b2`。从本目录执行。独立下载本站时可直接使用已生成的 JSON 构建，无需下载游戏包。
 
 ```bash
-node ../sim/analyzers/growth-first-clear.mjs
-node ../sim/analyzers/growth-first-clear.mjs --all
-node ../sim/analyzers/marginal-v4-baseline-detail.mjs
-node ../sim/analyzers/marginal-v4-parallel.mjs 16 12
-node scripts/build-growth-route.mjs
+cd ..
+node sim/fetch.mjs
+node sim/fetch.mjs --core
+node --test sim/check.test.mjs
+node sim/core-priority.mjs --core
+node sim/run.mjs
+node --test sim/core-priority.test.mjs sim/route.test.mjs
+node sim/validate.mjs --quick
+cd pokecatch-online-guide
+node scripts/validate-growth-route.mjs
 npm run build
 ```
 
-路线从满级非闪 R0 开始。开局阵容包含盖诺赛克特本体和火焰卡带。其余六个精英形态按首通顺序加入候选阵容。每个工作日口味与周末模式各使用 28 个战斗种子，按一周内的出现比例加权。首领里程碑以到达 R5 的样本比例至少 80% 为准。精英首通配置需在 200 场验证中获胜至少 3 场。路线推进时按当时的整队配置复测，并依次检查卡带阶位。
+核心评分沿用 v0.6.232 的 96 个养成个体，比较满级非异色从裸 R0 到 R5 主攻口味 +20% 的收益。地下逐队覆盖 12 种洞窟，工厂覆盖 18 种属性，方块覆盖 16 位首领。三项均可选择裸 R0 或满味 R5 队友，精英 I–V 保持同阶队友。默认按平均增量评分，稳健评分另扣 1.96 倍配对标准误。另一个标签页保留原站的 8 + 4 阵容及其实测范围。
 
-求解器按历史边际收益分批筛选下一步，用当前队伍实测候选，并比较直接升级与投入几步后解锁新形态的收益。宝石积累速度按当前地下碎片期望相对开局的比例估算，进阶后按练回满级评估战力。页面展示这组假设下的推荐顺序。
+路线从通关卡洛斯、持有两枚剧情超级石和 44 只满级非异色裸 R0 个体开始，各项资源从零记录。假定已开 4 槽，未计开槽成本。3 槽和 4 槽每天都是 10 趟，按实际出现的洞窟选用未派遣的队伍。真碎片、晶洞和一次性奖励按实结算。12 份主线和 4 份全收集模拟分别从头重放。每场首通及对应普通捕获战独立复测 1,000 场，要求战斗胜率的 95% Wilson 下限至少为 60%。捕获另行判定。
 
-解锁收益使用相同的队员等级、进阶和口味配置对照。地下通道同时优化 12 支队伍，比较允许和禁用新形态时的总碎片差。页面只列出首通时能提升收益且用到新形态的阵容。
+游戏包、合成存档和逐场流水只保存在上层缓存。用 `node sim/validate.mjs --all` 可在上层工作区重新计算战斗样本、章节收益、养成顺序对照和全部存档。
 
 ## 更新每日异色团体战池子
 

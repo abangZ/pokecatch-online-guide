@@ -1,6 +1,6 @@
 ---
 aside: false
-description: Build an 8 + 4 core roster, check teams for 22 Shiny targets and plan Underground dispatches for each opening.
+description: Compare training gains in 12 caves, Elite challenges, Pokéblock Boss and Candy Factory. Track My Box progress or browse the 8 + 4 core roster.
 ---
 
 <script setup>
@@ -10,9 +10,4 @@ import CoreLineups from '../../.vitepress/theme/components/CoreLineups.vue'
 
 # Core Training {#core-training}
 
-<CoreLineups />
-
-<details class="core-archive">
-<summary>Previous cross-mode roster and member search</summary>
-<CoreGrowthView />
-</details>
+<CoreGrowthView><CoreLineups /></CoreGrowthView>

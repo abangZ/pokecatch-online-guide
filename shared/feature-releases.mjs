@@ -335,6 +335,7 @@ export const releases={
     entry('1.0.0','2026-12-14','按方块首领查看 R0 和 R5 核心阵容。','Compare R0 and R5 core teams for each Pokéblock boss.')
   ],
   'guide/core-growth':[
+    entry('2.0.0','2026-12-30','按游戏 v0.6.354 重测四项养成收益。可按裸 R0 或满练 R5 队友排序，切换平均和稳健收益，逐洞对比 12 种洞窟的收益与耗时。原 8 + 4 方案保留在独立选项中。','Training scores now use v0.6.354 trials across four modes. Choose R0 or R5 teammates, compare mean and conservative gains, and inspect rewards and time for all 12 caves. The original 8 + 4 plan remains available.'),
     entry('1.6.2','2026-12-30','阵容里的进阶、异色图鉴加成和借入身份改用统一标记。','Team cards now use consistent badges for ranks, Shiny Dex bonuses and loans.'),
     entry('1.6.1','2026-12-27','精英捕捉和地下派遣的阵容详情逐只显示异色图鉴加成，并标出借员。','Elite catch and Underground team details show each Shiny Dex bonus and identify borrowed Pokémon.'),
     entry('1.6.0','2026-12-27','新增 8 只起步、4 只补员方案。可查看 22 个异色目标的阵容和胜率，以及 15 种地下通道开局。','Start with eight Pokémon and add four more. Explore teams and win rates for 22 Shiny targets and 15 Underground openings.'),
@@ -366,6 +367,7 @@ export const releases={
     ...baseline('按资源需求查找挂机地点。','Compare locations for idle farming.')
   ],
   'guide/growth-route':[
+    entry('2.0.0','2026-12-30','按游戏 v0.6.354 重算卡洛斯通关后的养成路线。开局已解锁 4 槽，每天派遣 10 趟。各章可按 12 种洞窟查看队伍、真碎片、折算收益和耗时。首通与养成开销经过连续存档复测，另列解锁后普通区的捕获队伍和概率。','Recalculated the post-Kalos route for v0.6.354 with four open bays and ten daily trips. Compare teams, actual shards, equivalent rewards and trip times for all 12 caves at each stage. Continuous saves verify first clears and training costs. Unlock steps include separate catch teams and odds.'),
     entry('1.2.3','2026-12-30','养成路线统一标出进阶和口味投入，方便比较各步变化。','Compare rank and taste upgrades at each step with consistent training badges.'),
     entry('1.2.2','2026-12-27','世界首领链接直接打开精英挑战中的对应栏目。','World Boss links now open the matching Elite Challenge tab.'),
     entry('1.2.1','2026-12-24','地下队伍预览按当前洞窟显示属性，远古洞窟补上妖精属性。','Underground team previews now show current cave types, including Fairy in Ancient Cavern.'),
